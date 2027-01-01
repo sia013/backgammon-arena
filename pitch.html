@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backgammon Arena — provably fair backgammon on Soneium</title>
+<meta name="description" content="Backgammon Arena is a live casual/social backgammon game on Soneium mainnet: provably fair dice, exactly two transactions per match, zero wagering. Play now, no wallet needed.">
+<meta property="og:title" content="Backgammon Arena">
+<meta property="og:description" content="Provably fair dice. Two transactions. Zero wagering. Backgammon, live on Soneium.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://backgammonarena.vercel.app/pitch">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%232a1608'/%3E%3Cpath d='M18 14 L34 14 L26 62 Z' fill='%2314b8a6'/%3E%3Cpath d='M42 14 L58 14 L50 62 Z' fill='%23e8c476'/%3E%3Cpath d='M66 14 L82 14 L74 62 Z' fill='%2314b8a6'/%3E%3Ccircle cx='50' cy='80' r='10' fill='%23f5ead2'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#140b05; --ink:#f5ead2; --muted:#c9ab7c; --gold:#e8c476; --gold2:#b8862f;
+  --turq:#14b8a6; --turq-dark:#0b6e63; --card:#241407e6; --line:#5a3c1a;
+  --wood1:#3a2110; --wood2:#2a1608;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; min-height:100vh; color:var(--ink); line-height:1.6;
+  font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:
+    radial-gradient(1000px 540px at 50% -10%, #6b3d12 0%, transparent 60%),
+    radial-gradient(760px 480px at 90% 10%, #0b6e6333 0%, transparent 55%),
+    linear-gradient(180deg,#1d1006,#140b05 55%,#0d0703);
+}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 56px}
+a{color:var(--gold)}
+header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.brand{display:flex;align-items:center;gap:13px;text-decoration:none}
+.mark{display:flex;gap:3px;background:linear-gradient(160deg,var(--wood1),var(--wood2));
+  border:1px solid var(--line);border-radius:12px;padding:8px 9px;box-shadow:0 8px 22px #0009}
+.mark span{width:9px;height:26px;clip-path:polygon(0 0,100% 0,50% 100%)}
+.mark span:nth-child(1){background:var(--turq)} .mark span:nth-child(2){background:var(--gold)}
+.mark span:nth-child(3){background:var(--turq)}
+.brand-name{font-size:24px;font-weight:900;letter-spacing:.02em;
+  background:linear-gradient(90deg,var(--gold),#fff3d6,var(--turq));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.brand-sub{color:var(--muted);font-size:13px}
+.pill{border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:12.5px;background:#0006}
+.btn{display:inline-block;text-decoration:none;border:1px solid var(--line);background:#2e1a09;color:var(--ink);
+  border-radius:12px;padding:12px 22px;font-size:16px;font-weight:700;transition:.15s}
+.btn:hover{border-color:var(--gold);transform:translateY(-1px)}
+.btn-primary{background:linear-gradient(150deg,var(--gold),var(--gold2));color:#2a1608;border-color:#8a6428}
+.btn-ghost{background:transparent}
+.hero{text-align:center;padding:52px 10px 40px}
+.eyebrow{color:var(--turq);font-size:13px;font-weight:800;letter-spacing:.22em;text-transform:uppercase}
+h1{font-size:clamp(38px,7vw,68px);line-height:1.08;margin:14px 0 16px;font-weight:900;letter-spacing:.01em}
+h1 .grad{background:linear-gradient(90deg,var(--gold),#fff3d6,var(--turq));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{max-width:760px;margin:0 auto;color:#e9dcc0;font-size:clamp(16px,2.4vw,19px)}
+.hero-cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+.hero-note{color:var(--muted);font-size:14px;margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:36px 0 8px}
+@media(max-width:820px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 14px;text-align:center;box-shadow:0 14px 34px #0008}
+.stat b{display:block;font-size:26px;color:var(--gold);line-height:1.15}
+.stat span{color:var(--muted);font-size:13px}
+section{margin-top:52px}
+h2{font-size:clamp(24px,4vw,34px);margin:0 0 8px;font-weight:900}
+h2 .grad{background:linear-gradient(90deg,var(--gold),var(--turq));
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);max-width:820px;margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+@media(max-width:820px){.grid,.grid2{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 16px 40px #0009}
+.card h3{margin:0 0 8px;font-size:18px;color:var(--gold)}
+.card p{margin:0;color:#e9dcc0;font-size:15px}
+.card .num{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;
+  background:linear-gradient(150deg,var(--gold),var(--gold2));color:#2a1608;font-weight:900;margin-bottom:12px}
+.card ul{margin:0;padding-left:18px;color:#e9dcc0;font-size:15px}
+.card li{margin:6px 0}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--turq);font-size:26px;font-weight:900}
+.steps{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:stretch}
+@media(max-width:820px){.steps{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}}
+.road{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:820px){.road{grid-template-columns:1fr}}
+.road .tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;
+  color:#2a1608;background:linear-gradient(150deg,var(--gold),var(--gold2));border-radius:999px;padding:3px 12px;margin-bottom:12px}
+.road .tag.next{background:linear-gradient(150deg,#2dd4bf,var(--turq-dark));color:#eafffb}
+.road .tag.later{background:#3a2a18;color:var(--muted);border:1px solid var(--line)}
+.founder{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:820px){.founder{grid-template-columns:1fr}}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.links a{border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:14px;text-decoration:none;background:#0006}
+.links a:hover{border-color:var(--gold)}
+.cta{text-align:center;background:var(--card);border:1px solid var(--line);border-radius:20px;
+  padding:40px 22px;margin-top:56px;box-shadow:0 18px 44px #000a}
+.cta h2{margin-bottom:10px}
+footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;
+  display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="/">
+      <div class="mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div>
+        <div class="brand-name">Backgammon Arena</div>
+        <div class="brand-sub">Backgammon · results on Soneium</div>
+      </div>
+    </a>
+    <span class="pill">Live on Soneium mainnet</span>
+  </header>
+
+  <div class="hero">
+    <div class="eyebrow">Provably fair dice · Two transactions · Zero wagering</div>
+    <h1>The 5,000-year-old game,<br><span class="grad">reborn onchain.</span></h1>
+    <p class="lede">Backgammon Arena is a live casual/social backgammon game on Soneium mainnet.
+    Play a full game in seconds — no wallet needed. Go onchain and your match is recorded with
+    exactly two transactions, dice anyone can verify, and a record that belongs to you.</p>
+    <div class="hero-cta">
+      <a class="btn btn-primary" href="/">▶ Play now — free</a>
+      <a class="btn btn-ghost" href="https://github.com/sia013/backgammon-arena">View the code (MIT)</a>
+      <a class="btn btn-ghost" href="https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1">Verified contract</a>
+    </div>
+    <div class="hero-note">Practice vs AI needs no wallet and no transactions. Onchain mode: one transaction to start, one to record the result. No money, ever.</div>
+    <div class="stats">
+      <div class="stat"><b>2</b><span>transactions per onchain match — nothing else</span></div>
+      <div class="stat"><b>0</b><span>wagering, funds held, or admin keys</span></div>
+      <div class="stat"><b>100%</b><span>of dice re-derivable from the revealed seed</span></div>
+      <div class="stat"><b>Live</b><span>on Soneium mainnet since Jan 1, 2027</span></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>How an onchain match <span class="grad">works</span></h2>
+    <p class="sub">Gameplay stays offchain, so the game is fast and smooth. The blockchain is used only
+    where it genuinely improves trust and ownership: fair dice and a permanent, portable record.</p>
+    <div class="steps">
+      <div class="card">
+        <span class="num">1</span>
+        <h3>Commit</h3>
+        <p>The start transaction commits a hash of the dice seed to Soneium — before the first roll.
+        The dice sequence is locked in, but nobody can see it yet.</p>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="card">
+        <span class="num">2</span>
+        <h3>Play</h3>
+        <p>Full standard rules vs AI (Easy / Medium / Hard): bar entry, hitting blots, doubles,
+        bearing off, gammon and backgammon scoring — with hover move previews, double-click moves,
+        drag-and-drop, animated checkers and auto bear-off. Desktop and mobile.</p>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="card">
+        <span class="num">3</span>
+        <h3>Reveal &amp; record</h3>
+        <p>The finish transaction reveals the seed and records the result — win/loss and gammon points.
+        Anyone can re-derive every roll and verify the match was fair.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Why it <span class="grad">matters</span></h2>
+    <p class="sub">Backgammon is one of the most widely played board games in the world — social and
+    intergenerational, played across the Middle East, the Mediterranean, and worldwide. Online, it has
+    three trust problems. And most onchain games put the blockchain in the way of the fun.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>🎲 Dice you can't verify</h3>
+        <p>Players just have to trust the platform's rolls. Here, the seed is committed before play and
+        revealed after — fairness is auditable by anyone, forever.</p>
+      </div>
+      <div class="card">
+        <h3>🔒 Records locked in platforms</h3>
+        <p>Your wins, streaks and reputation live in a closed database. Here, your record belongs to
+        your wallet — portable across seasons, tournaments and front-ends.</p>
+      </div>
+      <div class="card">
+        <h3>🚫 The drift to gambling</h3>
+        <p>Monetized backgammon usually means real-money stakes, excluding most players and markets.
+        Backgammon Arena is deliberately wager-free: entertainment first, clear of gambling regulation
+        and brand risk.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What makes it <span class="grad">different</span></h2>
+    <div class="grid2">
+      <div class="card">
+        <ul>
+          <li><strong>Provably fair dice</strong> via seed commitment/reveal — no trusted server roll.</li>
+          <li><strong>Exactly two low-cost Soneium transactions</strong> per match: economically invisible
+          to players, permanent record for every match.</li>
+          <li><strong>Zero wagering by design</strong> — the contract holds no funds and has no owner,
+          admin, or payable functions.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <ul>
+          <li><strong>Open, verifiable building</strong> — public MIT code, source-verified contract,
+          already live on Soneium mainnet, not a planned integration.</li>
+          <li><strong>Entertainment-first UX</strong> — play instantly without a wallet; go onchain when
+          you want the record.</li>
+          <li><strong>An open lane</strong> — no dominant onchain backgammon brand exists, and none on Soneium.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Business model — <span class="grad">revenue without gambling</span></h2>
+    <p class="sub">The core game stays free to play. Monetization is expression, status, and mastery.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Collectible cosmetics</h3>
+        <p>Board, dice, and checker designs — including limited/seasonal and artist-collaboration editions.</p>
+      </div>
+      <div class="card">
+        <h3>Season pass &amp; tournaments</h3>
+        <p>Seasonal progression, exclusive cosmetics and tournament access. Organized non-wagering
+        tournaments structured as skill competition, subject to applicable law in each market.</p>
+      </div>
+      <div class="card">
+        <h3>Premium mastery tools</h3>
+        <p>AI coach and match analysis, advanced statistics, and replay tools for players who want to improve.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Token concept — rough, no promises</h3>
+      <p>There is no token today, and none will launch for speculation. Player progression begins with
+      non-transferable season points and reputation earned through play. If and when a token clearly
+      serves players, its utility would be access and expression — unlocking collectibles, season-pass
+      and tournament access, and community governance over cosmetic themes and season formats — with
+      distribution weighted toward active players. Any token decision follows product-market fit,
+      community demand, and full legal/compliance review.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Roadmap</h2>
+    <p class="sub">Soneium is home. The match record being written today is the foundation everything else builds on.</p>
+    <div class="road">
+      <div class="card">
+        <span class="tag">Now</span>
+        <ul>
+          <li>Live vs AI on Soneium mainnet — practice and onchain modes</li>
+          <li>Provably fair dice, verified contract, public code</li>
+          <li>Polished, mobile-friendly play</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag next">Next</span>
+        <ul>
+          <li>PvP friend challenges (challenge link) and matchmaking</li>
+          <li>Onchain ELO/reputation, player profiles, leaderboards</li>
+          <li>Non-wagering tournaments and seasons</li>
+          <li>Collectible boards and dice; spectator mode and match replay</li>
+          <li>AI coach / match analysis</li>
+        </ul>
+      </div>
+      <div class="card">
+        <span class="tag later">Later</span>
+        <ul>
+          <li>Clubs and regional leagues</li>
+          <li>Live / spectator events</li>
+          <li>Possible expansion to additional chains, Soneium as home</li>
+          <li>Sony co-creation opportunities, e.g. themed collectible boards</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Status — <span class="grad">live, and honest about it</span></h2>
+    <div class="card">
+      <ul>
+        <li><strong>Launched January 1, 2027</strong> on Soneium mainnet.</li>
+        <li>BackgammonRegistry contract deployed by the founder and
+        <a href="https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1">source-verified on Blockscout</a> the same day.</li>
+        <li>First onchain match played and recorded on launch day — founder is player #1, won with a
+        gammon (2 points) — proving the full loop end to end: commitment → gameplay → reveal &amp; record.</li>
+        <li>Three UX releases shipped on launch day (v1.1–v1.3) from playtesting: animated moves,
+        larger board, end-of-turn confirmation, auto bear-off, hover previews, double-click moves.</li>
+        <li>We are at the very beginning: no revenue and no user numbers are claimed yet. Traction so
+        far is a live, verified product and a working onchain match record — with PvP and community
+        growth ahead.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Founder</h2>
+    <div class="founder">
+      <div class="card">
+        <h3>Siyamak Ghanbari (siya)</h3>
+        <p>Solo founder and builder based in Dubai, UAE, active in crypto since 2016 — in a region where
+        backgammon is a living social game, at the crossroads of the game's heartland and a global
+        crypto hub. Builds fast, ships publicly, iterates from real player feedback.</p>
+        <div class="links">
+          <a href="https://x.com/siyaaaamak">X · @siyaaaamak</a>
+          <a href="https://github.com/sia013">GitHub · sia013</a>
+          <a href="https://www.linkedin.com/in/siamak-gh-19320825a/">LinkedIn</a>
+          <a href="mailto:scrat6813@gmail.com">scrat6813@gmail.com</a>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Three live products, public code, verified contracts</h3>
+        <ul>
+          <li><a href="/">Backgammon Arena</a> — on Soneium (this project)</li>
+          <li><a href="https://getbasedgm.vercel.app">GM hub</a> — daily onchain GM + DeFi on Base</li>
+          <li><a href="https://pengufi-pi.vercel.app">PenguFi</a> — USDC-centric DeFi hub on Arc
+          (Circle Developer Grants application submitted)</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="cta">
+    <h2>Open the board. <span class="grad">Roll the dice.</span></h2>
+    <p class="sub" style="margin:0 auto 24px">A complete game in seconds, no wallet required.
+    When you want it to count, record it on Soneium.</p>
+    <a class="btn btn-primary" href="/">▶ Play Backgammon Arena</a>
+  </div>
+
+  <footer>
+    <span>Backgammon Arena — an ancient game, a new arena. Built for the Sony Onchain Entertainment Incubation Program on Soneium.</span>
+    <span>
+      <a href="/">Play</a> ·
+      <a href="https://github.com/sia013/backgammon-arena">Code (MIT)</a> ·
+      <a href="https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1">Contract</a>
+    </span>
+  </footer>
+</div>
+</body>
+</html>
