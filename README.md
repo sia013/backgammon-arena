@@ -6,7 +6,10 @@
 [`0x77226400835a7c65111fd416881d6a79511dd7c1`](https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1)
 — deploy tx
 [`0x97bddf7a…41969`](https://soneium.blockscout.com/tx/0x97bddf7a476f6df1f2816ddbdf648b8f3203538d084cc23265de89eba8b41969)
-(2027-01-01, deployed by the project owner)
+(2027-01-01, deployed by the project owner).
+**Source verified on [Soneium Blockscout](https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1)**
+(partial match, verified 2027-01-01; compiler v0.8.24+commit.e11b9ed9,
+optimizer 200 runs, MIT).
 
 Backgammon (nard) against an AI opponent, with match results recorded onchain.
 Built for the **Sony Onchain Entertainment Incubation Program** on **Soneium** —
@@ -96,8 +99,10 @@ they are the deployer of record:
 4. Set `CONTRACT_ADDRESS` at the top of `js/chain.js` to that address and
    redeploy the site. Until then, onchain mode shows a clear notice and
    practice mode works normally.
-5. Verify the source on Blockscout: contract `BackgammonRegistry`, compiler `0.8.24`,
-   optimizer enabled with 200 runs, no constructor arguments, MIT.
+5. Verify the source on Blockscout: contract `BackgammonRegistry`, compiler
+   `v0.8.24+commit.e11b9ed9`, optimizer enabled with 200 runs, no constructor
+   arguments, MIT. (Already done for the Soneium deployment above — source
+   verified, partial match.)
 
 ## Roadmap
 
