@@ -17,6 +17,9 @@ optimizer 200 runs, MIT).
 [`0x3ccb1a1b…4901c`](https://soneium.blockscout.com/tx/0x3ccb1a1bd174576bb31f8175e6f7a978435c357336e5ae4c6926a63b3474901c)
 (2027-01-01, deployed by the project owner; runtime bytecode verified
 byte-identical to the locally compiled `BackgammonSkins`).
+**Source verified on [Soneium Blockscout](https://soneium.blockscout.com/address/0x3f73092F2dd5D92740E939a1891b0834E348B60A?tab=contract)**
+(partial match, verified 2027-01-01; compiler v0.8.24+commit.e11b9ed9,
+optimizer 200 runs, MIT).
 
 Backgammon (nard) against an AI opponent, with match results recorded onchain.
 Built for the **Sony Onchain Entertainment Incubation Program** on **Soneium** —
@@ -136,9 +139,11 @@ To redeploy on another chain, use the **BackgammonSkins** card on
 https://backgammonarena.vercel.app/deploy.html, then update
 `SKINS_CONTRACT_ADDRESS` in `js/chain.js`.
 
-Source verification settings: contract `BackgammonSkins`, file
+Source verification: done on
+[Soneium Blockscout](https://soneium.blockscout.com/address/0x3f73092F2dd5D92740E939a1891b0834E348B60A?tab=contract)
+(partial match, verified 2027-01-01; contract `BackgammonSkins`, file
 `contracts/BackgammonSkins.sol`, compiler `v0.8.24+commit.e11b9ed9`,
-optimizer enabled with 200 runs, no constructor arguments, MIT.
+optimizer enabled with 200 runs, no constructor arguments, MIT).
 
 ## Roadmap
 
