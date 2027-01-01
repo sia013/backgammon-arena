@@ -28,7 +28,7 @@ Gameplay is fully offchain. An onchain match uses exactly **two transactions**:
 
 Practice mode needs no wallet and sends no transactions.
 
-## Features (v1)
+## Features (v1.1)
 
 - Complete backgammon rules: bar entry, hitting blots, blocked points, doubles,
   must-use-maximum-dice and higher-die rules, bearing off (exact + overshoot),
@@ -36,8 +36,13 @@ Practice mode needs no wallet and sends no transactions.
 - Heuristic AI (Easy / Medium / Hard) that evaluates every legal move sequence:
   pip count, hits, made points and primes, anchors, blot exposure, home-board
   strength, borne-off count
-- Click-to-move UI with legal-destination highlighting, dice animation, move
-  log, undo, resign, copyable JSON game record
+- Smooth animated checker movement (including hits flying to the bar and
+  bear-offs), AI moves played one at a time with last-move highlighting
+- Drag-and-drop (mouse + touch) or tap-to-move, whole-point tap targets,
+  double-tap to auto-move when there is one choice, glowing movable checkers
+- Spent dice dim with a check, moves-left counter, turn indicator, pip counts,
+  single-move undo, move log, resign, copyable JSON game record
+- Mobile-friendly layout and `prefers-reduced-motion` support
 - Onchain player stats: wins/losses, win streaks, matches recorded
 - Premium Persian-inspired board (dark wood, turquoise and gold), responsive
 

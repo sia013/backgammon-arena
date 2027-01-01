@@ -14,6 +14,14 @@ const $ = (id) => document.getElementById(id);
 const HUMAN = WHITE, AI = BLACK;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shortAddr = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MOVE_MS = () => (reducedMotion() ? 0 : 320);   // checker slide duration
+const AI_PAUSE_MS = () => (reducedMotion() ? 80 : 430); // pause between AI moves
+let animating = false;        // input lock while a checker is sliding
+let suppressClickUntil = 0;   // swallow the click that follows a drag
+let lastTap = { source: null, at: 0 };
 
 let mode = 'practice';           // 'practice' | 'onchain'
 let account = null;
@@ -31,6 +39,8 @@ function newGameObject(seed) {
     played: [],
     turnStart: null,
     selected: null,
+    diceUsed: [],
+    lastMove: null,
     seed: seed || null,
     rollIndex: 0,
     matchId: null,
@@ -74,8 +84,8 @@ function nextMoves() {
 function checkerEl(color, count, opts = {}) {
   const el = document.createElement('div');
   el.className = `checker ${color}` + (opts.movable ? ' movable' : '') + (opts.selected ? ' selected' : '');
+  if (opts.source !== undefined) el.dataset.checkerSource = String(opts.source);
   if (count > 1 && opts.badge) el.textContent = count;
-  if (opts.onClick) el.addEventListener('click', (e) => { e.stopPropagation(); opts.onClick(); });
   return el;
 }
 
@@ -88,69 +98,88 @@ function renderBoard() {
   const destinations = game && game.selected !== null
     ? new Set(moves.filter((m) => String(m.from) === String(game.selected)).map((m) => String(m.to)))
     : new Set();
+  const last = game ? game.lastMove : null;
+  const lastClass = (key) => {
+    if (!last) return '';
+    if (String(last.from) === key) return ' last-from';
+    if (String(last.to) === key) return ' last-to';
+    return '';
+  };
+  const MAX_SHOWN = 7;
 
   const renderRow = (points, side) => {
     for (const p of points) {
       if (p === null) {
-        const cell = document.createElement('div');
-        cell.className = `bar-cell ${side}`;
         const who = side === 'top' ? BLACK : WHITE;
+        const cell = document.createElement('div');
+        cell.className = `bar-cell ${side}` + lastClass(who === HUMAN ? 'bar' : 'bar-ai');
+        cell.dataset.cell = `bar-${who}`;
         const n = s.bar[who];
         const label = document.createElement('div');
         label.className = 'cell-label'; label.textContent = 'bar';
         if (side === 'top') cell.appendChild(label);
-        for (let i = 0; i < Math.min(n, 4); i++) {
-          const isTop = i === Math.min(n, 4) - 1;
+        const shown = Math.min(n, MAX_SHOWN);
+        for (let i = 0; i < shown; i++) {
+          const isTop = i === shown - 1;
           cell.appendChild(checkerEl(who, n, {
-            badge: isTop && n > 4,
+            badge: isTop && n > MAX_SHOWN,
+            source: who === HUMAN ? 'bar' : undefined,
             movable: who === HUMAN && movableSources.has('bar'),
-            selected: game && game.selected === 'bar' && who === HUMAN,
-            onClick: who === HUMAN ? () => selectSource('bar') : null,
+            selected: game && game.selected === 'bar' && who === HUMAN && isTop,
           }));
         }
         if (side === 'bottom') cell.appendChild(label);
+        if (who === HUMAN) cell.addEventListener('click', () => handleCellClick('bar'));
         board.appendChild(cell);
         continue;
       }
       if (p === 'offBlack' || p === 'offWhite') {
         const who = p === 'offBlack' ? BLACK : WHITE;
         const cell = document.createElement('div');
-        cell.className = `off-cell ${side}` + (who === HUMAN && destinations.has('off') ? ' dest' : '');
+        cell.className = `off-cell ${side}` +
+          (who === HUMAN && destinations.has('off') ? ' dest' : '') +
+          (who === HUMAN ? lastClass('off') : '');
+        cell.dataset.cell = `off-${who}`;
         const label = document.createElement('div');
         label.className = 'cell-label'; label.textContent = `off ${s.off[who]}`;
         if (side === 'top') cell.appendChild(label);
-        for (let i = 0; i < Math.min(s.off[who], 5); i++) {
-          cell.appendChild(checkerEl(who, s.off[who], { badge: i === 4 && s.off[who] > 5 }));
+        const shown = Math.min(s.off[who], MAX_SHOWN);
+        for (let i = 0; i < shown; i++) {
+          cell.appendChild(checkerEl(who, s.off[who], { badge: i === shown - 1 && s.off[who] > MAX_SHOWN }));
         }
         if (side === 'bottom') cell.appendChild(label);
-        if (who === HUMAN) cell.addEventListener('click', () => clickDestination('off'));
+        if (who === HUMAN) cell.addEventListener('click', () => handleCellClick('off'));
         board.appendChild(cell);
         continue;
       }
       const v = s.board[p];
       const cell = document.createElement('div');
       const colorClass = (p % 2 === 0) ? 'turq' : 'cream';
-      cell.className = `point ${side} ${colorClass}` + (destinations.has(String(p)) ? ' dest' : '');
+      cell.className = `point ${side} ${colorClass}` +
+        (destinations.has(String(p)) ? ' dest' : '') +
+        (movableSources.has(String(p)) ? ' has-movable' : '') + lastClass(String(p));
+      cell.dataset.cell = String(p);
       cell.setAttribute('role', 'gridcell');
       cell.setAttribute('aria-label', `Point ${p + 1}`);
       const num = document.createElement('div');
       num.className = 'num'; num.textContent = p + 1;
       cell.appendChild(num);
       const stack = document.createElement('div');
-      stack.className = 'stack';
       const n = Math.abs(v);
+      stack.className = 'stack' + (n > 5 ? ' compressed' : '');
       const who = v > 0 ? WHITE : BLACK;
-      for (let i = 0; i < Math.min(n, 5); i++) {
-        const isTopChecker = i === Math.min(n, 5) - 1;
+      const shown = Math.min(n, MAX_SHOWN);
+      for (let i = 0; i < shown; i++) {
+        const isTopChecker = i === shown - 1;
         stack.appendChild(checkerEl(who, n, {
-          badge: isTopChecker && n > 5,
+          badge: isTopChecker && n > MAX_SHOWN,
+          source: who === HUMAN ? p : undefined,
           movable: who === HUMAN && movableSources.has(String(p)),
           selected: game && String(game.selected) === String(p) && isTopChecker,
-          onClick: who === HUMAN ? () => selectSource(p) : null,
         }));
       }
       cell.appendChild(stack);
-      cell.addEventListener('click', () => clickDestination(p));
+      cell.addEventListener('click', () => handleCellClick(p));
       board.appendChild(cell);
     }
   };
@@ -159,16 +188,126 @@ function renderBoard() {
 
   $('aiPip').textContent = `pip ${pipCount(s, AI)} · off ${s.off[AI]}`;
   $('humanPip').textContent = `pip ${pipCount(s, HUMAN)} · off ${s.off[HUMAN]}`;
+  // Turn indicator on the player rows.
+  const humanTurn = game && (game.phase === 'moving' || game.phase === 'awaitRoll');
+  const aiTurn = game && game.phase === 'aiTurn';
+  document.querySelector('.player.human').classList.toggle('active', !!humanTurn);
+  document.querySelector('.player.ai').classList.toggle('active', !!aiTurn);
+}
+
+// ---------- move animation (FLIP-style flying checker) ----------
+function cellEl(key) {
+  return $('board').querySelector(`[data-cell="${key}"]`);
+}
+function topCheckerEl(sourceKey) {
+  const els = $('board').querySelectorAll(`[data-checker-source="${sourceKey}"]`);
+  return els.length ? els[els.length - 1] : null;
+}
+// Center point (board-relative) where a checker landing on `to` should end up.
+function landingCenter(to, who) {
+  const board = $('board');
+  const br = board.getBoundingClientRect();
+  const s = game.state;
+  let cell, slotFromEdge = 0;
+  if (to === 'off') {
+    cell = cellEl(`off-${who}`);
+    slotFromEdge = Math.min(s.off[who], 6);
+  } else if (to === 'bar') {
+    cell = cellEl(`bar-${who}`);
+    slotFromEdge = Math.min(s.bar[who], 6);
+  } else {
+    cell = cellEl(String(to));
+    const v = s.board[to];
+    const own = who === WHITE ? Math.max(v, 0) : Math.max(-v, 0);
+    slotFromEdge = Math.min(own, 6); // sits on top of own stack (or replaces blot)
+  }
+  if (!cell) return null;
+  const r = cell.getBoundingClientRect();
+  const size = Math.min(r.width * 0.84, 52);
+  const isTop = cell.classList.contains('top');
+  const x = r.left - br.left + r.width / 2;
+  const y = isTop
+    ? r.top - br.top + size * (slotFromEdge + 0.5) + 2
+    : r.bottom - br.top - size * (slotFromEdge + 0.5) - 2;
+  return { x, y, size };
+}
+
+function flyChecker(color, fromRect, toCenter, boardRect) {
+  const el = document.createElement('div');
+  el.className = `checker ${color} flying`;
+  const size = fromRect.width;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.left = `${fromRect.left - boardRect.left}px`;
+  el.style.top = `${fromRect.top - boardRect.top}px`;
+  $('board').appendChild(el);
+  const dx = toCenter.x - (fromRect.left - boardRect.left + size / 2);
+  const dy = toCenter.y - (fromRect.top - boardRect.top + size / 2);
+  // Force reflow so the transition runs from the start position.
+  void el.getBoundingClientRect();
+  el.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
+  return el;
+}
+
+// Animate `move` for `who`, then apply it to the state and re-render.
+// A hit blot flies to the bar at the same time.
+async function animateAndApply(who, move) {
+  const board = $('board');
+  const duration = MOVE_MS();
+  const apply = () => {
+    game.state = applyMove(game.state, who, move);
+    game.lastMove = { from: move.from, to: move.to, who };
+    renderBoard();
+  };
+  if (!duration || typeof board.getBoundingClientRect !== 'function') { apply(); return; }
+  const boardRect = board.getBoundingClientRect();
+  if (!boardRect.width) { apply(); return; } // headless / hidden: no geometry
+
+  const srcEl = who === HUMAN
+    ? topCheckerEl(String(move.from))
+    : (() => {
+        const cell = move.from === 'bar' ? cellEl(`bar-${who}`) : cellEl(String(move.from));
+        const cs = cell ? cell.querySelectorAll('.checker') : [];
+        return cs.length ? cs[cs.length - 1] : null;
+      })();
+  const dest = landingCenter(move.to, who);
+  if (!srcEl || !dest) { apply(); return; }
+
+  const srcRect = srcEl.getBoundingClientRect();
+  srcEl.style.visibility = 'hidden';
+  flyChecker(who, srcRect, dest, boardRect);
+
+  if (move.hit) {
+    const foe = who === HUMAN ? AI : HUMAN;
+    const destCell = cellEl(String(move.to));
+    const blot = destCell ? destCell.querySelector('.checker') : null;
+    const barCenter = landingCenter('bar', foe);
+    if (blot && barCenter) {
+      const blotRect = blot.getBoundingClientRect();
+      blot.style.visibility = 'hidden';
+      flyChecker(foe, blotRect, barCenter, boardRect);
+    }
+  }
+  await sleep(duration + 20);
+  apply(); // re-render also removes the flying clones
 }
 
 const PIP_MAP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+// Shows the full roll (doubles = four dice); dice already spent this turn
+// are dimmed with a check so remaining moves are obvious at a glance.
 function renderDice(dice, who, rolling = false) {
   const zone = $('diceZone');
   zone.innerHTML = '';
   if (!dice) return;
-  for (const d of dice) {
+  const shown = dice[0] === dice[1] ? [dice[0], dice[0], dice[0], dice[0]] : dice.slice();
+  const used = game && game.dice && dice === game.dice ? game.diceUsed.slice() : [];
+  for (const d of shown) {
     const die = document.createElement('div');
-    die.className = 'die' + (who === AI ? ' ai' : '') + (rolling ? ' rolling' : '');
+    const spentIdx = used.indexOf(d);
+    const spent = spentIdx !== -1;
+    if (spent) used.splice(spentIdx, 1);
+    die.className = 'die' + (who === AI ? ' ai' : '') + (rolling ? ' rolling' : '') + (spent ? ' used' : '');
+    die.setAttribute('aria-label', spent ? `${d}, used` : `${d}`);
     for (let i = 0; i < 9; i++) {
       const pip = document.createElement('i');
       if (PIP_MAP[d].includes(i)) pip.style.visibility = 'visible';
@@ -176,12 +315,31 @@ function renderDice(dice, who, rolling = false) {
     }
     zone.appendChild(die);
   }
+  if (game && dice === game.dice && (game.phase === 'moving' || game.phase === 'aiTurn')) {
+    const left = shown.length - game.diceUsed.length;
+    const label = document.createElement('span');
+    label.className = 'dice-label';
+    label.textContent = left > 0 ? `${left} move${left > 1 ? 's' : ''} left` : 'done';
+    zone.appendChild(label);
+  }
 }
 
 function setStatus(text, cls = '') {
   const el = $('status');
   el.textContent = text;
   el.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+// Gentle feedback for a tap that can't move: hint text + a small shake.
+function invalidTapHint() {
+  const el = $('status');
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+  if (game && game.dice) {
+    setStatus(`That checker can't move with ${game.dice.join('-')} — tap a glowing checker, or drag it.`);
+    el.classList.add('shake');
+  }
 }
 
 function logMove(who, dice, movesText) {
@@ -234,6 +392,7 @@ async function startGame(seed) {
 
 async function playTurn(who, dice) {
   game.dice = dice;
+  game.diceUsed = [];
   game.turnStart = cloneState(game.state);
   game.played = [];
   game.selected = null;
@@ -244,22 +403,27 @@ async function playTurn(who, dice) {
     logMove(who, dice, '');
     game.record.rolls.push({ turn: who, dice, moves: [] });
     setStatus(who === HUMAN ? `No legal move with ${dice.join('-')}. Turn passes.` : `AI has no legal move with ${dice.join('-')}.`);
-    renderBoard(); refreshControls();
-    await sleep(1100);
+    renderBoard(); renderDice(dice, who); refreshControls();
+    await sleep(reducedMotion() ? 500 : 1100);
     return nextTurn(who);
   }
 
   if (who === AI) {
     game.phase = 'aiTurn';
-    renderBoard(); refreshControls();
+    setStatus(`AI rolled ${dice.join('-')} — watch its moves.`);
+    renderBoard(); renderDice(dice, AI); refreshControls();
     const { sequence } = chooseMove(game.state, AI, dice, $('difficulty').value);
-    await sleep(450);
+    await sleep(AI_PAUSE_MS());
     const g = game;
     for (const m of sequence) {
       if (game !== g || game.phase === 'over') return;
-      game.state = applyMove(game.state, AI, m);
-      renderBoard();
-      await sleep(560);
+      animating = true;
+      await animateAndApply(AI, m);
+      animating = false;
+      game.diceUsed.push(m.die);
+      renderDice(dice, AI);
+      setStatus(`AI: ${describeMove(AI, m)}${m.hit ? ' — hit!' : ''}`);
+      await sleep(AI_PAUSE_MS());
     }
     logMove(AI, dice, sequence.map((m) => describeMove(AI, m)).join(' '));
     game.record.rolls.push({ turn: AI, dice, moves: sequence.map((m) => describeMove(AI, m)) });
@@ -268,10 +432,19 @@ async function playTurn(who, dice) {
   }
 
   game.phase = 'moving';
+  preselectIfSingleSource();
+  const total = dice[0] === dice[1] ? 4 : 2;
+  setStatus(`Your move: ${dice.join('-')} (${Math.min(total, maxMoves)} move${maxMoves > 1 ? 's' : ''}). ` +
+    'Drag a glowing checker, or tap it then tap a highlighted point. Double-tap moves automatically when there is one choice.');
+  renderBoard(); renderDice(dice, HUMAN); refreshControls();
+}
+
+function preselectIfSingleSource() {
   const sources = new Set(nextMoves().map((m) => String(m.from)));
-  if (sources.size === 1) game.selected = [...sources][0] === 'bar' ? 'bar' : Number([...sources][0]);
-  setStatus(`Your move: ${dice.join('-')}. Click a checker, then a highlighted point.`);
-  renderBoard(); refreshControls();
+  if (sources.size === 1) {
+    const only = [...sources][0];
+    game.selected = only === 'bar' ? 'bar' : Number(only);
+  }
 }
 
 async function nextTurn(prev) {
@@ -280,52 +453,185 @@ async function nextTurn(prev) {
   if (who === HUMAN) {
     game.phase = 'awaitRoll';
     game.dice = null;
+    game.diceUsed = [];
     renderDice(null);
     setStatus('Your turn — roll the dice.');
     renderBoard(); refreshControls();
   } else {
     game.phase = 'aiTurn';
-    setStatus('AI is rolling…');
+    setStatus('AI is thinking…');
     renderBoard(); refreshControls();
-    await sleep(650);
+    await sleep(reducedMotion() ? 250 : 650);
     const dice = rollDice();
     renderDice(dice, AI, true);
-    await sleep(550);
+    setStatus('AI is rolling…');
+    await sleep(reducedMotion() ? 200 : 550);
     await playTurn(AI, dice);
   }
 }
 
 function selectSource(from) {
-  if (!game || game.phase !== 'moving') return;
-  const moves = nextMoves();
-  if (!moves.some((m) => String(m.from) === String(from))) return;
+  if (!game || game.phase !== 'moving' || animating) return;
+  const moves = nextMoves().filter((m) => String(m.from) === String(from));
+  if (!moves.length) { invalidTapHint(); return; }
+  // Double-tap / double-click: if this checker has exactly one legal
+  // destination, just move it — no second tap needed.
+  const now = Date.now();
+  const isDoubleTap = String(lastTap.source) === String(from) && now - lastTap.at < 400;
+  lastTap = { source: from, at: now };
+  const dests = [...new Set(moves.map((m) => String(m.to)))];
+  if (isDoubleTap && dests.length === 1) {
+    game.selected = from;
+    performHumanMove(moves[0]);
+    return;
+  }
   game.selected = String(game.selected) === String(from) ? null : from;
   renderBoard();
 }
 
-async function clickDestination(to) {
-  if (!game || game.phase !== 'moving' || game.selected === null) return;
-  const move = nextMoves().find((m) => String(m.from) === String(game.selected) && String(m.to) === String(to));
-  if (!move) return;
-  game.state = applyMove(game.state, HUMAN, move);
-  game.played.push(move);
+// Whole point column (or bar / off tray) is the tap target.
+function handleCellClick(key) {
+  if (Date.now() < suppressClickUntil) return;
+  if (!game || game.phase !== 'moving' || animating) return;
+  // 1) A highlighted destination for the selected checker -> move there.
+  if (game.selected !== null) {
+    const move = nextMoves().find(
+      (m) => String(m.from) === String(game.selected) && String(m.to) === String(key));
+    if (move) { performHumanMove(move); return; }
+  }
+  // 2) A point holding a movable checker -> select it.
+  if (key !== 'off' && nextMoves().some((m) => String(m.from) === String(key))) {
+    selectSource(key);
+    return;
+  }
+  // 3) Anything else -> gentle hint, never a dead end.
+  invalidTapHint();
+}
+
+async function performHumanMove(move) {
+  if (!game || game.phase !== 'moving' || animating) return;
+  const g = game;
+  animating = true;
   game.selected = null;
+  renderBoard();
+  await animateAndApply(HUMAN, move);
+  animating = false;
+  if (game !== g) return;
+  game.played.push(move);
+  game.diceUsed.push(move.die);
+  renderDice(game.dice, HUMAN);
+  refreshControls();
 
   const remaining = nextMoves();
-  const done = remaining.length === 0;
-  if (!done) {
-    const sources = new Set(remaining.map((m) => String(m.from)));
-    if (sources.size === 1) game.selected = [...sources][0] === 'bar' ? 'bar' : Number([...sources][0]);
+  if (remaining.length > 0) {
+    preselectIfSingleSource();
+    const left = (game.dice[0] === game.dice[1] ? 4 : 2) - game.diceUsed.length;
+    setStatus(`${describeMove(HUMAN, move)}${move.hit ? ' — hit!' : ''} ${left} move${left > 1 ? 's' : ''} left.`);
     renderBoard(); refreshControls();
     return;
   }
-  // turn complete
+  // Turn complete: brief pause so the final position registers, then pass.
   logMove(HUMAN, game.dice, game.played.map((m) => describeMove(HUMAN, m)).join(' '));
   game.record.rolls.push({ turn: HUMAN, dice: game.dice, moves: game.played.map((m) => describeMove(HUMAN, m)) });
+  setStatus('Nice — turn complete.');
   renderBoard(); refreshControls();
   if (checkOver()) return;
-  await sleep(350);
-  await nextTurn(HUMAN);
+  await sleep(reducedMotion() ? 200 : 520);
+  if (game === g) await nextTurn(HUMAN);
+}
+
+// ---------- drag & drop (Pointer Events: mouse + touch) ----------
+let drag = null; // { source, startX, startY, active, clone, dests:[{key,rect,move}] }
+
+function boardPointerDown(e) {
+  if (!game || game.phase !== 'moving' || animating) return;
+  const cell = e.target.closest ? e.target.closest('[data-cell]') : null;
+  if (!cell) return;
+  const key = cell.dataset.cell;
+  const source = key === 'bar-white' ? 'bar' : (/^\d+$/.test(key) ? Number(key) : null);
+  if (source === null) return;
+  if (!nextMoves().some((m) => String(m.from) === String(source))) return;
+  drag = { source, startX: e.clientX, startY: e.clientY, active: false, clone: null, dests: [] };
+  try { $('board').setPointerCapture(e.pointerId); } catch {}
+}
+
+function boardPointerMove(e) {
+  if (!drag) return;
+  const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+  if (!drag.active) {
+    if (Math.hypot(dx, dy) < 7) return; // still a tap, not a drag
+    // Begin drag: select the source and glow its destinations without a
+    // full re-render (which would drop pointer capture).
+    drag.active = true;
+    game.selected = drag.source;
+    const moves = nextMoves().filter((m) => String(m.from) === String(drag.source));
+    const seen = new Set();
+    for (const m of moves) {
+      const cellKey = m.to === 'off' ? 'off-white' : String(m.to);
+      const cell = cellEl(cellKey);
+      if (!cell || seen.has(cellKey)) continue;
+      seen.add(cellKey);
+      cell.classList.add('dest');
+      drag.dests.push({ key: m.to, cell, move: m });
+    }
+    const srcEl = topCheckerEl(String(drag.source));
+    if (srcEl) {
+      srcEl.classList.add('selected');
+      const r = srcEl.getBoundingClientRect();
+      const clone = document.createElement('div');
+      clone.className = 'checker white dragging';
+      clone.style.width = `${r.width}px`;
+      clone.style.height = `${r.height}px`;
+      clone.style.left = `${r.left}px`;
+      clone.style.top = `${r.top}px`;
+      document.body.appendChild(clone);
+      drag.clone = clone;
+      drag.cloneOffset = { x: e.clientX - r.left, y: e.clientY - r.top };
+      srcEl.style.visibility = 'hidden';
+      drag.srcEl = srcEl;
+    }
+  }
+  if (drag.clone) {
+    drag.clone.style.transform =
+      `translate(${e.clientX - drag.cloneOffset.x - parseFloat(drag.clone.style.left)}px,` +
+      `${e.clientY - drag.cloneOffset.y - parseFloat(drag.clone.style.top)}px) scale(1.12)`;
+  }
+  // Highlight the destination currently under the pointer.
+  for (const d of drag.dests) {
+    const r = d.cell.getBoundingClientRect();
+    const over = e.clientX >= r.left - 6 && e.clientX <= r.right + 6 &&
+                 e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6;
+    d.cell.classList.toggle('dest-over', over);
+  }
+}
+
+function boardPointerUp(e) {
+  if (!drag) return;
+  const wasActive = drag.active;
+  const dests = drag.dests;
+  if (drag.clone) drag.clone.remove();
+  drag = null;
+  if (!wasActive) return; // plain tap: the click handler will deal with it
+  suppressClickUntil = Date.now() + 350;
+  const hit = dests.find((d) => {
+    const r = d.cell.getBoundingClientRect();
+    return e.clientX >= r.left - 10 && e.clientX <= r.right + 10 &&
+           e.clientY >= r.top - 10 && e.clientY <= r.bottom + 10;
+  });
+  if (hit) {
+    performHumanMove(hit.move);
+  } else {
+    // Dropped elsewhere: cancel cleanly, keep the checker selected.
+    renderBoard();
+    setStatus('Drag cancelled — tap a highlighted point, or drag again.');
+  }
+}
+
+function boardPointerCancel() {
+  if (!drag) return;
+  if (drag.clone) drag.clone.remove();
+  drag = null;
+  renderBoard();
 }
 
 function checkOver() {
@@ -469,22 +775,36 @@ $('startOnchainBtn').addEventListener('click', onStartOnchain);
 $('finishOnchainBtn').addEventListener('click', onFinishOnchain);
 $('newGameBtn').addEventListener('click', () => { setMode('practice'); startGame(null); });
 $('rollBtn').addEventListener('click', async () => {
-  if (!game || game.phase !== 'awaitRoll') return;
+  if (!game || game.phase !== 'awaitRoll' || animating) return;
   $('rollBtn').disabled = true;
+  setStatus('Rolling…');
   const dice = rollDice();
   renderDice(dice, HUMAN, true);
-  await sleep(500);
+  await sleep(reducedMotion() ? 150 : 500);
   await playTurn(HUMAN, dice);
 });
+// Drag & drop on the board (pointer capture keeps moves tracking outside cells).
+$('board').addEventListener('pointerdown', boardPointerDown);
+$('board').addEventListener('pointermove', boardPointerMove);
+$('board').addEventListener('pointerup', boardPointerUp);
+$('board').addEventListener('pointercancel', boardPointerCancel);
 $('undoBtn').addEventListener('click', () => {
-  if (!game || game.phase !== 'moving' || !game.played.length) return;
+  if (!game || game.phase !== 'moving' || !game.played.length || animating) return;
+  // Undo just the last move: replay the rest of the turn from its start.
+  game.played.pop();
+  game.diceUsed.pop();
   game.state = cloneState(game.turnStart);
-  game.played = [];
+  for (const m of game.played) game.state = applyMove(game.state, HUMAN, m);
+  game.lastMove = game.played.length
+    ? { from: game.played[game.played.length - 1].from, to: game.played[game.played.length - 1].to, who: HUMAN }
+    : null;
   game.selected = null;
-  renderBoard(); refreshControls();
+  preselectIfSingleSource();
+  setStatus('Undone. Choose another move.');
+  renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
 });
 $('resignBtn').addEventListener('click', () => {
-  if (!game || game.phase === 'over') return;
+  if (!game || game.phase === 'over' || animating) return;
   game.resigned = true;
   endGame({ winner: AI, points: 1, gammon: false, backgammon: false });
 });
