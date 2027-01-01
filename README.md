@@ -11,6 +11,13 @@
 (partial match, verified 2027-01-01; compiler v0.8.24+commit.e11b9ed9,
 optimizer 200 runs, MIT).
 
+**Skins contract (Soneium):**
+[`0x3f73092F2dd5D92740E939a1891b0834E348B60A`](https://soneium.blockscout.com/address/0x3f73092F2dd5D92740E939a1891b0834E348B60A)
+— deploy tx
+[`0x3ccb1a1b…4901c`](https://soneium.blockscout.com/tx/0x3ccb1a1bd174576bb31f8175e6f7a978435c357336e5ae4c6926a63b3474901c)
+(2027-01-01, deployed by the project owner; runtime bytecode verified
+byte-identical to the locally compiled `BackgammonSkins`).
+
 Backgammon (nard) against an AI opponent, with match results recorded onchain.
 Built for the **Sony Onchain Entertainment Incubation Program** on **Soneium** —
 chain-agnostic by design, so it can expand to other EVM chains later.
@@ -52,8 +59,6 @@ Practice mode needs no wallet and sends no transactions.
   Royal Emerald and Desert Sunset. Changing skin sends one `equipSkin`
   transaction on Soneium (gas only, no payment) to the BackgammonSkins
   contract; the equipped skin is read back from chain on wallet connect.
-  Until that contract is deployed/configured, the picker shows
-  "skins deploy pending" and sends nothing.
 - Winter atmosphere (snowfall, frosty accents) around the wooden board;
   `prefers-reduced-motion` disables the snow and animations.
 - Minimal UI copy, move log, resign, copyable JSON game record, onchain
@@ -117,23 +122,23 @@ they are the deployer of record:
    arguments, MIT. (Already done for the Soneium deployment above — source
    verified, partial match.)
 
-## Deploy the skins contract (Soneium) — pending
+## Skins contract (Soneium) — deployed
 
-`BackgammonSkins` is compiled and tested locally but **not deployed yet**;
-the project owner deploys it from their own wallet so they are the deployer
-of record:
+`BackgammonSkins` is deployed on Soneium at
+[`0x3f73092F2dd5D92740E939a1891b0834E348B60A`](https://soneium.blockscout.com/address/0x3f73092F2dd5D92740E939a1891b0834E348B60A)
+(deploy tx
+[`0x3ccb1a1b…4901c`](https://soneium.blockscout.com/tx/0x3ccb1a1bd174576bb31f8175e6f7a978435c357336e5ae4c6926a63b3474901c),
+2027-01-01, deployed by the project owner from their own wallet) and wired
+into the app via `SKINS_CONTRACT_ADDRESS` in `js/chain.js`. Changing skin in
+the game sends one `equipSkin` transaction (gas only).
 
-1. Open https://backgammonarena.vercel.app/deploy.html
-2. In the **BackgammonSkins** card, click *Connect wallet & deploy
-   BackgammonSkins* and confirm in the wallet (Soneium, chain 1868; a small
-   amount of ETH for gas).
-3. Copy the contract address shown and send it to Muse, who sets
-   `SKINS_CONTRACT_ADDRESS` at the top of `js/chain.js`, redeploys the site
-   and pushes to GitHub. Skin changes then work as one `equipSkin`
-   transaction each.
-4. Verify the source on Blockscout: contract `BackgammonSkins`, file
-   `contracts/BackgammonSkins.sol`, compiler `v0.8.24+commit.e11b9ed9`,
-   optimizer enabled with 200 runs, no constructor arguments, MIT.
+To redeploy on another chain, use the **BackgammonSkins** card on
+https://backgammonarena.vercel.app/deploy.html, then update
+`SKINS_CONTRACT_ADDRESS` in `js/chain.js`.
+
+Source verification settings: contract `BackgammonSkins`, file
+`contracts/BackgammonSkins.sol`, compiler `v0.8.24+commit.e11b9ed9`,
+optimizer enabled with 200 runs, no constructor arguments, MIT.
 
 ## Roadmap
 

@@ -29,7 +29,7 @@ let game = null;                 // current game object or null
 
 // ---------- board skins ----------
 // Classic Wood is free/default. Changing skin = one equipSkin tx on Soneium
-// (gas only) once BackgammonSkins is deployed and configured in chain.js.
+// (gas only) via BackgammonSkins on Soneium (address in chain.js).
 const SKINS = [
   { id: 0, name: 'Classic Wood' },
   { id: 1, name: 'Winter Frost' },
@@ -58,7 +58,7 @@ function applySkin(id, persist = true) {
   if (el && !skinBusy) {
     el.textContent = skinsConfigured()
       ? `${SKINS[id].name} · change = 1 tx`
-      : `${SKINS[id].name} · skins deploy pending`;
+      : `${SKINS[id].name} · skins unavailable`;
   }
 }
 
@@ -86,8 +86,8 @@ async function selectSkin(id, deps = {}) {
   const configured = deps.configured !== undefined ? deps.configured : skinsConfigured();
   const status = $('skinStatus');
   if (!configured) {
-    if (status) status.textContent = 'Skins deploy pending — Classic stays on.';
-    setStatus('Skin change needs the skins contract — deploy pending.');
+    if (status) status.textContent = 'Skins unavailable — Classic stays on.';
+    setStatus('Skin change is unavailable right now.');
     return false;
   }
   skinBusy = true;

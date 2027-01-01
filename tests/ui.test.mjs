@@ -2,7 +2,7 @@
 //   cd tests && npm install && node ui.test.mjs
 // Covers v1.4: single-click higher die, destination click = that die, hover
 // preview, Confirm gate, Auto bear-off, difficulty lock, board skins
-// (deploy-pending + mocked equip tx), center dice, decluttered page.
+// (configured skins + mocked equip tx), center dice, decluttered page.
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
@@ -62,15 +62,13 @@ function pointer(el, type, x = 0, y = 0, pointerType = 'mouse') {
 // --- 0) setup state: difficulty selectable before the game starts ---
 check('no game auto-started; difficulty enabled at setup',
   hooks.game === null && $('difficulty').disabled === false);
-check('skin picker renders 5 swatches, Classic active, deploy pending',
+check('skin picker renders 5 swatches, Classic active, change = 1 tx',
   document.querySelectorAll('#skinRow .skin-swatch').length === 5 &&
   document.body.dataset.skin === '0' &&
-  $('skinStatus').textContent.includes('deploy pending'));
-document.querySelector('[data-skin="2"]').click();
-await sleep(30);
-check('skin click while deploy pending does not apply or fake a tx',
-  hooks.currentSkin === 0 && document.body.dataset.skin === '0' &&
-  $('status').textContent.includes('deploy pending'));
+  $('skinStatus').textContent.includes('change = 1 tx'));
+check('skin select while unconfigured does not apply or fake a tx',
+  (await hooks.selectSkin(2, { configured: false })) === false &&
+  hooks.currentSkin === 0 && document.body.dataset.skin === '0');
 
 // --- 1) single click moves higher die; confirm gate; undo; difficulty lock ---
 let s = empty();

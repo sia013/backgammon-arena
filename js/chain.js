@@ -6,10 +6,9 @@
 // Deploy tx: 0x97bddf7a476f6df1f2816ddbdf648b8f3203538d084cc23265de89eba8b41969
 export const CONTRACT_ADDRESS = "0x77226400835a7c65111fd416881d6a79511dd7c1";
 
-// BackgammonSkins on Soneium — NOT deployed yet. siya deploys it himself from
-// deploy.html (so he is deployer of record), then this gets his address.
-// Until then the skin picker shows a "deploy pending" state and sends no tx.
-export const SKINS_CONTRACT_ADDRESS = "";
+// BackgammonSkins on Soneium, deployed 2027-01-01 by the project owner.
+// Deploy tx: 0x3ccb1a1bd174576bb31f8175e6f7a978435c357336e5ae4c6926a63b3474901c
+export const SKINS_CONTRACT_ADDRESS = "0x3f73092F2dd5D92740E939a1891b0834E348B60A";
 
 export const CHAIN = {
   chainId: 1868,

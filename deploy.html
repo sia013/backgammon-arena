@@ -53,13 +53,14 @@
 
 
   <div class="card">
-    <h2>BackgammonSkins — board skins (new in v1.4)</h2>
-    <p>Records each player's equipped board skin. Changing skin in the game sends one
+    <h2>BackgammonSkins — board skins (deployed)</h2>
+    <p>Already deployed on Soneium and wired into the game:
+    <a href="https://soneium.blockscout.com/address/0x3f73092F2dd5D92740E939a1891b0834E348B60A" target="_blank" rel="noopener"><code>0x3f73092F2dd5D92740E939a1891b0834E348B60A</code></a>
+    (deploy tx <a href="https://soneium.blockscout.com/tx/0x3ccb1a1bd174576bb31f8175e6f7a978435c357336e5ae4c6926a63b3474901c" target="_blank" rel="noopener">0x3ccb1a1b…4901c</a>).
+    Records each player's equipped board skin; changing skin in the game sends one
     <code>equipSkin</code> transaction (gas only, no payment). No owner, no admin, no payable
-    functions, holds no funds. Deploy it from your main builder wallet so you are the
-    deployer of record, then send the address to Muse to wire into
-    <code>js/chain.js</code> (<code>SKINS_CONTRACT_ADDRESS</code>).</p>
-    <button id="deploySkinsBtn" type="button">Connect wallet &amp; deploy BackgammonSkins</button>
+    functions, holds no funds. The button below remains for redeploying on another chain.</p>
+    <button id="deploySkinsBtn" type="button">Redeploy BackgammonSkins</button>
     <div class="status" id="skinsStatus"></div>
     <div id="skinsResult"></div>
     <p>Verify afterwards like the registry: contract <code>BackgammonSkins</code>,
