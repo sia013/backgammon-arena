@@ -1,6 +1,6 @@
 import {
   WHITE, BLACK, initialState, cloneState, legalSequences, applyMove,
-  pipCount, gameResult, describeMove,
+  pipCount, gameResult, describeMove, allInHome,
 } from './engine.js';
 import { chooseMove } from './ai.js';
 import {
@@ -17,8 +17,8 @@ const shortAddr = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const MOVE_MS = () => (reducedMotion() ? 0 : 320);   // checker slide duration
-const AI_PAUSE_MS = () => (reducedMotion() ? 80 : 430); // pause between AI moves
+const MOVE_MS = () => (reducedMotion() ? 0 : (game && game.auto ? 190 : 320)); // checker slide
+const AI_PAUSE_MS = () => (reducedMotion() ? 80 : (game && game.auto ? 260 : 430)); // AI move pause
 let animating = false;        // input lock while a checker is sliding
 let suppressClickUntil = 0;   // swallow the click that follows a drag
 let lastTap = { source: null, at: 0 };
@@ -33,7 +33,11 @@ let game = null;                 // current game object or null
 function newGameObject(seed) {
   return {
     state: initialState(),
-    phase: 'opening',            // opening|awaitRoll|moving|aiTurn|over
+    phase: 'opening',            // opening|awaitRoll|moving|confirm|aiTurn|over
+    auto: false,                 // auto bear-off mode
+    autoRunning: false,
+    rolling: false,
+    turnRecorded: false,
     dice: null,
     candidates: [],
     played: [],
@@ -67,14 +71,24 @@ function rollDice() {
 const TOP_POINTS = [12, 13, 14, 15, 16, 17, null, 18, 19, 20, 21, 22, 23, 'offBlack'];
 const BOTTOM_POINTS = [11, 10, 9, 8, 7, 6, null, 5, 4, 3, 2, 1, 0, 'offWhite'];
 
-function nextMoves() {
+// Every legal next move, keeping die variants apart (bearing off the same
+// checker can be legal with two different dice — double-click needs both).
+function rawNextMoves() {
   if (!game || game.phase !== 'moving') return [];
   const idx = game.played.length;
   const seen = new Map();
   for (const seq of game.candidates) {
     if (seq.length <= idx) continue;
-    if (!game.played.every((m, i) => seq[i].from === m.from && seq[i].to === m.to)) continue;
+    if (!game.played.every((m, i) => seq[i].from === m.from && seq[i].to === m.to && seq[i].die === m.die)) continue;
     const m = seq[idx];
+    seen.set(`${m.from}>${m.to}:${m.die}`, m);
+  }
+  return [...seen.values()];
+}
+
+function nextMoves() {
+  const seen = new Map();
+  for (const m of rawNextMoves()) {
     const key = `${m.from}>${m.to}`;
     if (!seen.has(key) || m.die < seen.get(key).die) seen.set(key, m);
   }
@@ -189,7 +203,7 @@ function renderBoard() {
   $('aiPip').textContent = `pip ${pipCount(s, AI)} · off ${s.off[AI]}`;
   $('humanPip').textContent = `pip ${pipCount(s, HUMAN)} · off ${s.off[HUMAN]}`;
   // Turn indicator on the player rows.
-  const humanTurn = game && (game.phase === 'moving' || game.phase === 'awaitRoll');
+  const humanTurn = game && (game.phase === 'moving' || game.phase === 'awaitRoll' || game.phase === 'confirm');
   const aiTurn = game && game.phase === 'aiTurn';
   document.querySelector('.player.human').classList.toggle('active', !!humanTurn);
   document.querySelector('.player.ai').classList.toggle('active', !!aiTurn);
@@ -223,7 +237,7 @@ function landingCenter(to, who) {
   }
   if (!cell) return null;
   const r = cell.getBoundingClientRect();
-  const size = Math.min(r.width * 0.84, 52);
+  const size = Math.min(r.width * 0.84, 76);
   const isTop = cell.classList.contains('top');
   const x = r.left - br.left + r.width / 2;
   const y = isTop
@@ -315,11 +329,12 @@ function renderDice(dice, who, rolling = false) {
     }
     zone.appendChild(die);
   }
-  if (game && dice === game.dice && (game.phase === 'moving' || game.phase === 'aiTurn')) {
+  if (game && dice === game.dice && (game.phase === 'moving' || game.phase === 'aiTurn' || game.phase === 'confirm')) {
     const left = shown.length - game.diceUsed.length;
     const label = document.createElement('span');
     label.className = 'dice-label';
-    label.textContent = left > 0 ? `${left} move${left > 1 ? 's' : ''} left` : 'done';
+    label.textContent = game.phase === 'confirm' ? 'confirm ↓'
+      : left > 0 ? `${left} move${left > 1 ? 's' : ''} left` : 'done';
     zone.appendChild(label);
   }
 }
@@ -352,14 +367,210 @@ function logMove(who, dice, movesText) {
 
 function refreshControls() {
   const inGame = game && game.phase !== 'over';
-  $('rollBtn').disabled = !(game && game.phase === 'awaitRoll');
-  $('undoBtn').disabled = !(game && game.phase === 'moving' && game.played.length > 0);
+  $('rollBtn').disabled = !(game && game.phase === 'awaitRoll' && !game.auto && !game.rolling);
+  $('confirmBtn').hidden = !(game && game.phase === 'confirm' && !game.auto);
+  updateAutoButton();
+  $('undoBtn').disabled = !(game && !game.auto &&
+    (game.phase === 'moving' || game.phase === 'confirm') && game.played.length > 0);
   $('resignBtn').disabled = !inGame;
   $('newGameBtn').textContent = mode === 'onchain' ? 'New practice game' : 'New game';
   $('copyRecordBtn').hidden = !(game && game.phase === 'over');
   const finishBtn = $('finishOnchainBtn');
   finishBtn.hidden = !(mode === 'onchain' && game && game.phase === 'over' && game.matchId !== null && !game.recorded);
   $('startOnchainBtn').disabled = !contractConfigured() || (game && game.phase !== 'over' && mode === 'onchain' && game.matchId !== null);
+}
+
+// ---------- auto bear-off ----------
+// Auto is offered only in a pure race home: every human checker is in the
+// home board (or already off) and no AI checker can hit — none inside the
+// human home board and none on the bar (bar entry lands in that home board).
+function canAutoBearOff() {
+  if (!game || game.phase === 'over' || game.state.off[HUMAN] >= 15) return false;
+  const s = game.state;
+  if (!allInHome(s, HUMAN)) return false;
+  if (s.bar[AI] > 0) return false;
+  for (let i = 0; i <= 5; i++) if (s.board[i] < 0) return false;
+  return true;
+}
+
+function updateAutoButton() {
+  const btn = $('autoBtn');
+  if (!btn) return;
+  const show = !!game && game.phase !== 'over' && (canAutoBearOff() || game.auto);
+  btn.hidden = !show;
+  btn.textContent = game && game.auto ? 'Auto: ON — tap to stop' : 'Auto bear-off';
+  btn.classList.toggle('active', !!(game && game.auto));
+  btn.setAttribute('aria-pressed', game && game.auto ? 'true' : 'false');
+}
+
+// Bear-off position quality: most checkers off, fewest pips, no gaps in the
+// home board, no wasteful stacks.
+function bearOffScore(s) {
+  let score = s.off[HUMAN] * 120 - pipCount(s, HUMAN) * 4;
+  let checkerAbove = false;
+  for (let i = 5; i >= 0; i--) {
+    const n = Math.max(s.board[i], 0);
+    if (n > 0) {
+      checkerAbove = true;
+      if (n > 3) score -= (n - 3) * 2;
+    } else if (checkerAbove) {
+      score -= 6; // gap below occupied points wastes future dice
+    }
+  }
+  return score;
+}
+
+// Best legal completion of the current human turn (candidates already enforce
+// maximal dice use), scored as a bear-off race. Exact bear-offs are preferred
+// over overshoot waste.
+function chooseAutoCompletion() {
+  const idx = game.played.length;
+  let best = null;
+  for (const seq of game.candidates) {
+    if (!game.played.every((m, i) => seq[i] && seq[i].from === m.from && seq[i].to === m.to && seq[i].die === m.die)) continue;
+    let state = game.state;
+    let bonus = 0;
+    for (const m of seq.slice(idx)) {
+      state = applyMove(state, HUMAN, m);
+      if (m.to === 'off') bonus += m.die === m.from + 1 ? 4 : -(m.die - (m.from + 1)) * 2;
+    }
+    const score = bearOffScore(state) + bonus;
+    if (!best || score > best.score) best = { moves: seq.slice(idx), score };
+  }
+  return best ? best.moves : [];
+}
+
+// Play `moves` for the human with animation. Returns false if auto was
+// toggled off (or the game changed) mid-sequence.
+async function executeAutoMoves(moves) {
+  const g = game;
+  for (const move of moves) {
+    if (game !== g || !game.auto || game.phase === 'over') return false;
+    animating = true;
+    game.selected = null;
+    renderBoard();
+    await animateAndApply(HUMAN, move);
+    animating = false;
+    if (game !== g) return false;
+    game.played.push(move);
+    game.diceUsed.push(move.die);
+    renderDice(game.dice, HUMAN);
+    refreshControls();
+    await sleep(reducedMotion() ? 30 : 130);
+  }
+  return game === g && game.auto;
+}
+
+function recordHumanTurn() {
+  if (!game || game.turnRecorded) return;
+  game.turnRecorded = true;
+  logMove(HUMAN, game.dice, game.played.map((m) => describeMove(HUMAN, m)).join(' '));
+  game.record.rolls.push({
+    turn: HUMAN, dice: game.dice,
+    moves: game.played.map((m) => describeMove(HUMAN, m)),
+  });
+}
+
+// Human turn is finished (dice used up or no legal move): record it and hand
+// over. Used by the Confirm button and by auto mode (auto-confirm).
+async function finishHumanTurnAndPass() {
+  recordHumanTurn();
+  renderBoard(); refreshControls();
+  if (checkOver()) return;
+  await nextTurn(HUMAN);
+}
+
+function enterConfirm() {
+  game.phase = 'confirm';
+  game.selected = null;
+  setStatus(game.played.length
+    ? 'Confirm your move — Undo is still available. The AI rolls only after you confirm.'
+    : `No legal move with ${game.dice.join('-')}. Press Confirm to pass the turn.`);
+  renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
+  try { $('confirmBtn').focus({ preventScroll: true }); } catch {}
+}
+
+async function confirmTurn() {
+  if (!game || game.phase !== 'confirm' || animating) return;
+  game.phase = 'aiTurn'; // block double-confirm / board input immediately
+  refreshControls();
+  await finishHumanTurnAndPass();
+}
+
+// After a manual move leaves no legal moves: game over, auto-confirm, or
+// wait for the player's Confirm.
+async function humanTurnExhausted() {
+  if (gameResult(game.state)) {
+    recordHumanTurn();
+    checkOver();
+    return;
+  }
+  if (game.auto) { await finishHumanTurnAndPass(); return; }
+  enterConfirm();
+}
+
+async function autoPlayHumanTurn() {
+  if (!game || game.autoRunning) return;
+  game.autoRunning = true;
+  const moves = chooseAutoCompletion();
+  const completed = await executeAutoMoves(moves);
+  // Release the guard before handing the turn over: the AI turn and the next
+  // auto human turn run inside humanTurnExhausted(), and must not see a
+  // stale "already running" flag.
+  if (game) game.autoRunning = false;
+  if (!game || game.phase === 'over') return;
+  if (!completed) { // toggled off mid-turn: hand control back
+    if (nextMoves().length) {
+      game.phase = 'moving';
+      preselectIfSingleSource();
+      setStatus('Auto off — your move.');
+      renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
+    } else {
+      await humanTurnExhausted();
+    }
+    return;
+  }
+  setStatus('Auto bear-off…');
+  await humanTurnExhausted();
+}
+
+async function doHumanRoll() {
+  if (!game || game.phase !== 'awaitRoll' || game.rolling || animating) return;
+  const g = game;
+  game.rolling = true;
+  refreshControls();
+  setStatus(game.auto ? 'Auto bear-off — rolling…' : 'Rolling…');
+  const dice = rollDice();
+  renderDice(dice, HUMAN, true);
+  await sleep(reducedMotion() ? 150 : 500);
+  if (game !== g) return;
+  game.rolling = false;
+  await playTurn(HUMAN, dice);
+}
+
+function setAutoMode(on) {
+  if (!game || game.phase === 'over') return;
+  if (on && !canAutoBearOff()) return;
+  game.auto = on;
+  updateAutoButton();
+  refreshControls();
+  if (!on) {
+    if (game.phase === 'awaitRoll') setStatus('Auto off — your turn, roll the dice.');
+    else if (game.phase === 'moving') setStatus('Auto off — your move.');
+    return;
+  }
+  setStatus('Auto bear-off on — sit back, the race plays itself. Tap Auto again to stop.');
+  if (game.phase === 'awaitRoll') {
+    const g = game;
+    sleep(reducedMotion() ? 120 : 380).then(() => {
+      if (game === g && game.auto && game.phase === 'awaitRoll') doHumanRoll();
+    });
+  } else if (game.phase === 'moving') {
+    autoPlayHumanTurn();
+  } else if (game.phase === 'confirm') {
+    confirmTurn();
+  }
+  // aiTurn / opening: auto takes over when the human turn arrives.
 }
 
 // ---------- game flow ----------
@@ -397,11 +608,21 @@ async function playTurn(who, dice) {
   game.played = [];
   game.selected = null;
   game.candidates = legalSequences(game.state, who, dice);
+  game.turnRecorded = false;
+  lastTap = { source: null, at: 0 };
   const maxMoves = game.candidates[0] ? game.candidates[0].length : 0;
 
   if (maxMoves === 0) {
-    logMove(who, dice, '');
-    game.record.rolls.push({ turn: who, dice, moves: [] });
+    if (who === HUMAN && !game.auto) {
+      // Player confirms the pass before the AI rolls.
+      enterConfirm();
+      return;
+    }
+    if (who === HUMAN) recordHumanTurn();
+    else {
+      logMove(who, dice, '');
+      game.record.rolls.push({ turn: who, dice, moves: [] });
+    }
     setStatus(who === HUMAN ? `No legal move with ${dice.join('-')}. Turn passes.` : `AI has no legal move with ${dice.join('-')}.`);
     renderBoard(); renderDice(dice, who); refreshControls();
     await sleep(reducedMotion() ? 500 : 1100);
@@ -432,10 +653,22 @@ async function playTurn(who, dice) {
   }
 
   game.phase = 'moving';
+  if (game.auto) {
+    if (!canAutoBearOff()) {
+      game.auto = false;
+      updateAutoButton();
+      setStatus('Auto off — contact is possible again. Your move.');
+    } else {
+      setStatus(`Auto bear-off: rolled ${dice.join('-')}.`);
+      renderBoard(); renderDice(dice, HUMAN); refreshControls();
+      await autoPlayHumanTurn();
+      return;
+    }
+  }
   preselectIfSingleSource();
   const total = dice[0] === dice[1] ? 4 : 2;
   setStatus(`Your move: ${dice.join('-')} (${Math.min(total, maxMoves)} move${maxMoves > 1 ? 's' : ''}). ` +
-    'Drag a glowing checker, or tap it then tap a highlighted point. Double-tap moves automatically when there is one choice.');
+    'Drag a glowing checker, tap it then tap a point, or double-tap to move with the higher die.');
   renderBoard(); renderDice(dice, HUMAN); refreshControls();
 }
 
@@ -455,8 +688,18 @@ async function nextTurn(prev) {
     game.dice = null;
     game.diceUsed = [];
     renderDice(null);
-    setStatus('Your turn — roll the dice.');
+    if (game.auto && !canAutoBearOff()) {
+      game.auto = false;
+      setStatus('Auto off — contact is possible again. Your turn — roll the dice.');
+    } else {
+      setStatus(game.auto ? 'Auto bear-off — your roll…' : 'Your turn — roll the dice.');
+    }
     renderBoard(); refreshControls();
+    if (game.auto) {
+      const g = game;
+      await sleep(reducedMotion() ? 150 : 420);
+      if (game === g && game.auto && game.phase === 'awaitRoll') await doHumanRoll();
+    }
   } else {
     game.phase = 'aiTurn';
     setStatus('AI is thinking…');
@@ -474,16 +717,22 @@ function selectSource(from) {
   if (!game || game.phase !== 'moving' || animating) return;
   const moves = nextMoves().filter((m) => String(m.from) === String(from));
   if (!moves.length) { invalidTapHint(); return; }
-  // Double-tap / double-click: if this checker has exactly one legal
-  // destination, just move it — no second tap needed.
+  // Double-tap / double-click: move this checker with the HIGHER remaining
+  // die that legally moves it (falling back to the lower die if only that
+  // one works). Raw moves keep die variants apart for bear-off overshoots.
   const now = Date.now();
   const isDoubleTap = String(lastTap.source) === String(from) && now - lastTap.at < 400;
   lastTap = { source: from, at: now };
-  const dests = [...new Set(moves.map((m) => String(m.to)))];
-  if (isDoubleTap && dests.length === 1) {
-    game.selected = from;
-    performHumanMove(moves[0]);
-    return;
+  if (isDoubleTap) {
+    const options = rawNextMoves()
+      .filter((m) => String(m.from) === String(from))
+      .sort((a, b) => b.die - a.die);
+    if (options.length) {
+      lastTap = { source: null, at: 0 };
+      game.selected = from;
+      performHumanMove(options[0]);
+      return;
+    }
   }
   game.selected = String(game.selected) === String(from) ? null : from;
   renderBoard();
@@ -511,6 +760,7 @@ function handleCellClick(key) {
 async function performHumanMove(move) {
   if (!game || game.phase !== 'moving' || animating) return;
   const g = game;
+  lastTap = { source: null, at: 0 };
   animating = true;
   game.selected = null;
   renderBoard();
@@ -530,14 +780,9 @@ async function performHumanMove(move) {
     renderBoard(); refreshControls();
     return;
   }
-  // Turn complete: brief pause so the final position registers, then pass.
-  logMove(HUMAN, game.dice, game.played.map((m) => describeMove(HUMAN, m)).join(' '));
-  game.record.rolls.push({ turn: HUMAN, dice: game.dice, moves: game.played.map((m) => describeMove(HUMAN, m)) });
-  setStatus('Nice — turn complete.');
-  renderBoard(); refreshControls();
-  if (checkOver()) return;
-  await sleep(reducedMotion() ? 200 : 520);
-  if (game === g) await nextTurn(HUMAN);
+  // Dice used up: wait for the player's Confirm before the AI rolls
+  // (auto mode confirms automatically; a finished game ends immediately).
+  if (game === g) await humanTurnExhausted();
 }
 
 // ---------- drag & drop (Pointer Events: mouse + touch) ----------
@@ -774,14 +1019,10 @@ $('connectBtn').addEventListener('click', onConnect);
 $('startOnchainBtn').addEventListener('click', onStartOnchain);
 $('finishOnchainBtn').addEventListener('click', onFinishOnchain);
 $('newGameBtn').addEventListener('click', () => { setMode('practice'); startGame(null); });
-$('rollBtn').addEventListener('click', async () => {
-  if (!game || game.phase !== 'awaitRoll' || animating) return;
-  $('rollBtn').disabled = true;
-  setStatus('Rolling…');
-  const dice = rollDice();
-  renderDice(dice, HUMAN, true);
-  await sleep(reducedMotion() ? 150 : 500);
-  await playTurn(HUMAN, dice);
+$('rollBtn').addEventListener('click', () => doHumanRoll());
+$('confirmBtn').addEventListener('click', () => confirmTurn());
+$('autoBtn').addEventListener('click', () => {
+  if (game) setAutoMode(!game.auto);
 });
 // Drag & drop on the board (pointer capture keeps moves tracking outside cells).
 $('board').addEventListener('pointerdown', boardPointerDown);
@@ -789,7 +1030,9 @@ $('board').addEventListener('pointermove', boardPointerMove);
 $('board').addEventListener('pointerup', boardPointerUp);
 $('board').addEventListener('pointercancel', boardPointerCancel);
 $('undoBtn').addEventListener('click', () => {
-  if (!game || game.phase !== 'moving' || !game.played.length || animating) return;
+  if (!game || game.auto || (game.phase !== 'moving' && game.phase !== 'confirm') ||
+      !game.played.length || animating) return;
+  game.phase = 'moving'; // undoing from the confirm step reopens the turn
   // Undo just the last move: replay the rest of the turn from its start.
   game.played.pop();
   game.diceUsed.pop();
@@ -805,6 +1048,7 @@ $('undoBtn').addEventListener('click', () => {
 });
 $('resignBtn').addEventListener('click', () => {
   if (!game || game.phase === 'over' || animating) return;
+  game.auto = false;
   game.resigned = true;
   endGame({ winner: AI, points: 1, gammon: false, backgammon: false });
 });
@@ -828,6 +1072,24 @@ if (contractConfigured()) {
   $('contractLink').innerHTML =
     `Registry: <a href="${explorerAddress(CONTRACT_ADDRESS)}" target="_blank" rel="noopener">${shortAddr(CONTRACT_ADDRESS)}</a>`;
 }
+// Test hooks (used by tests/ui.test.mjs; no effect on gameplay).
+export const __testHooks = {
+  get game() { return game; },
+  stage(state) {
+    mode = 'practice';
+    game = newGameObject(null);
+    game.state = cloneState(state);
+    game.phase = 'awaitRoll';
+    $('moveLog').innerHTML = '';
+    renderBoard(); renderDice(null); refreshControls();
+    return game;
+  },
+  playHumanTurn: (dice) => playTurn(HUMAN, dice),
+  canAutoBearOff,
+  setAutoMode,
+  confirmTurn,
+};
+
 renderPracticeStats();
 renderBoard();
 refreshControls();

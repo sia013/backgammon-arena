@@ -191,3 +191,43 @@ footer a{color:var(--turq)}
   .checker.movable,.point.dest::after,.die.rolling,.status.shake{animation:none}
   .checker.flying{transition:none}
 }
+
+/* ---------- v1.2: bigger board + confirm/auto controls ---------- */
+.wrap{max-width:min(1600px,100%);padding:16px 20px 40px}
+header{margin-bottom:14px}
+.brand-name{font-size:30px}
+main{grid-template-columns:minmax(0,1fr) 320px;gap:20px}
+.board-card{padding:16px 18px}
+.player-row{min-height:56px;margin-bottom:10px}
+.player{font-size:16.5px}
+.die{width:54px;height:54px;border-radius:13px}
+.die i{width:10px;height:10px}
+#board{
+  width:min(100%,calc((100dvh - 228px)*1.32));
+  margin-inline:auto;
+}
+.checker{max-width:76px;font-size:15px}
+.status{font-size:16.5px;min-height:48px}
+.btn-confirm{animation:confirmPulse 1.1s ease-in-out infinite alternate}
+@keyframes confirmPulse{
+  from{box-shadow:0 0 0 0 #e8c47600}
+  to{box-shadow:0 0 20px 3px #e8c476aa}
+}
+.btn-auto{border-color:var(--turq-dark);color:#a7f3ea}
+.btn-auto.active{background:linear-gradient(150deg,#17c9b4,#0b6e63);color:#04211d;border-color:var(--turq)}
+@media(max-width:920px){
+  main{grid-template-columns:1fr}
+  #board{width:min(100%,calc((100dvh - 228px)*1.32))}
+}
+@media(max-width:560px){
+  .wrap{padding:10px 6px 32px}
+  .board-card{padding:10px 8px}
+  #board{width:100%;aspect-ratio:1.08/1}
+  .die{width:42px;height:42px}
+  .checker{font-size:12px}
+  .brand-name{font-size:23px}
+  .controls{grid-template-columns:1fr 1fr}
+}
+@media (prefers-reduced-motion: reduce){
+  .btn-confirm{animation:none}
+}

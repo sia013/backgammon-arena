@@ -48,6 +48,8 @@
 
       <div class="controls">
         <button id="rollBtn" class="btn btn-primary" type="button" disabled>Roll dice</button>
+        <button id="confirmBtn" class="btn btn-primary btn-confirm" type="button" hidden>✓ Confirm move</button>
+        <button id="autoBtn" class="btn btn-auto" type="button" aria-pressed="false" hidden>Auto bear-off</button>
         <button id="undoBtn" class="btn" type="button" disabled>Undo move</button>
         <button id="resignBtn" class="btn" type="button" disabled>Resign</button>
         <button id="newGameBtn" class="btn" type="button">New game</button>
@@ -95,8 +97,9 @@
       <section class="card">
         <h2>How it works</h2>
         <ul class="how">
-          <li>Drag a glowing checker to a highlighted point — or tap the checker, then tap the point. Double-tap moves automatically when there's only one choice.</li>
-          <li>Spent dice dim with a check; Undo takes back your last move within the turn.</li>
+          <li>Drag a glowing checker to a highlighted point — or tap the checker, then tap the point. Double-tap / double-click moves it with the higher die.</li>
+          <li>Spent dice dim with a check; Undo takes back your last move. When your dice are used up, press <strong>Confirm move</strong> — only then does the AI roll.</li>
+          <li>Bearing off with no enemy checker in front of you? Press <strong>Auto bear-off</strong> and the game rolls and plays the race for you until it ends (tap again to stop).</li>
           <li>Hit blots to send them to the bar; enter from the bar first.</li>
           <li>Bear off all 15 to win. Gammon = 2 points, backgammon = 3.</li>
           <li>Onchain matches record wins, streaks and the game-record hash on Soneium.</li>
@@ -106,7 +109,7 @@
   </main>
 
   <footer>
-    <span>Backgammon Arena v1.1 — an ancient game, a new arena. Built for the Sony Onchain Entertainment Incubation Program on Soneium.</span>
+    <span>Backgammon Arena v1.2 — an ancient game, a new arena. Built for the Sony Onchain Entertainment Incubation Program on Soneium.</span>
     <span id="contractLink"></span>
   </footer>
 </div>

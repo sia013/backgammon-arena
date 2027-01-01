@@ -31,7 +31,7 @@ Gameplay is fully offchain. An onchain match uses exactly **two transactions**:
 
 Practice mode needs no wallet and sends no transactions.
 
-## Features (v1.1)
+## Features (v1.2)
 
 - Complete backgammon rules: bar entry, hitting blots, blocked points, doubles,
   must-use-maximum-dice and higher-die rules, bearing off (exact + overshoot),
@@ -42,9 +42,19 @@ Practice mode needs no wallet and sends no transactions.
 - Smooth animated checker movement (including hits flying to the bar and
   bear-offs), AI moves played one at a time with last-move highlighting
 - Drag-and-drop (mouse + touch) or tap-to-move, whole-point tap targets,
-  double-tap to auto-move when there is one choice, glowing movable checkers
+  double-tap / double-click moves a checker with the higher remaining die,
+  glowing movable checkers
 - Spent dice dim with a check, moves-left counter, turn indicator, pip counts,
   single-move undo, move log, resign, copyable JSON game record
+- **Confirm step**: after your dice are used up (or you have no legal move),
+  the AI rolls only once you press *Confirm move* — Undo stays available
+  until then
+- **Auto bear-off**: once all your checkers are home and no AI checker can
+  hit (none in your home board, none on the bar), an *Auto bear-off* button
+  appears; auto mode rolls and plays optimal bear-off moves (auto-confirming
+  each turn) until the game ends or you tap it off
+- Larger board that uses more of the desktop viewport, still fully
+  responsive on mobile
 - Mobile-friendly layout and `prefers-reduced-motion` support
 - Onchain player stats: wins/losses, win streaks, matches recorded
 - Premium Persian-inspired board (dark wood, turquoise and gold), responsive
@@ -64,6 +74,7 @@ js/app.js           UI + game flow
 contracts/BackgammonRegistry.sol   match registry (Solidity 0.8.24, MIT)
 deploy.html         unlinked page to deploy the contract from your own wallet
 tests/engine.test.mjs        engine / AI / keccak unit tests
+tests/ui.test.mjs            jsdom UI playthrough tests (v1.2 controls)
 ```
 
 ## Run locally
@@ -77,7 +88,8 @@ python3 -m http.server 8000
 
 ```bash
 node tests/engine.test.mjs
-cd contracts && npm install && node compile-and-test.mjs
+cd tests && npm install && node ui.test.mjs
+cd ../contracts && npm install && node compile-and-test.mjs
 ```
 
 The contract script compiles with solc 0.8.24 (optimizer, 200 runs), writes the
