@@ -1,0 +1,106 @@
+# Backgammon Arena
+
+**Live:** https://backgammonarena.vercel.app
+
+**Contract (Soneium):**
+[`0x77226400835a7c65111fd416881d6a79511dd7c1`](https://soneium.blockscout.com/address/0x77226400835a7c65111fd416881d6a79511dd7c1)
+— deploy tx
+[`0x97bddf7a…41969`](https://soneium.blockscout.com/tx/0x97bddf7a476f6df1f2816ddbdf648b8f3203538d084cc23265de89eba8b41969)
+(2027-01-01, deployed by the project owner)
+
+Backgammon (nard) against an AI opponent, with match results recorded onchain.
+Built for the **Sony Onchain Entertainment Incubation Program** on **Soneium** —
+chain-agnostic by design, so it can expand to other EVM chains later.
+
+**No money, no wagering.** The registry contract holds no funds, has no owner
+and no admin or payable functions.
+
+## How a match works
+
+Gameplay is fully offchain. An onchain match uses exactly **two transactions**:
+
+1. **Start** — `startMatch(mode, seedCommitment)` commits `keccak256(seed)` for a
+   random dice seed generated in the browser.
+2. **Finish** — `finishMatch(matchId, won, points, recordHash, seed)` reveals the
+   seed and records the result. The contract checks the reveal against the
+   commitment, so the dice sequence (derived deterministically from the seed)
+   can be re-derived and verified by anyone afterwards.
+
+Practice mode needs no wallet and sends no transactions.
+
+## Features (v1)
+
+- Complete backgammon rules: bar entry, hitting blots, blocked points, doubles,
+  must-use-maximum-dice and higher-die rules, bearing off (exact + overshoot),
+  gammon / backgammon scoring (1 / 2 / 3 points)
+- Heuristic AI (Easy / Medium / Hard) that evaluates every legal move sequence:
+  pip count, hits, made points and primes, anchors, blot exposure, home-board
+  strength, borne-off count
+- Click-to-move UI with legal-destination highlighting, dice animation, move
+  log, undo, resign, copyable JSON game record
+- Onchain player stats: wins/losses, win streaks, matches recorded
+- Premium Persian-inspired board (dark wood, turquoise and gold), responsive
+
+## Architecture
+
+Vanilla static site, no build step.
+
+```
+index.html          page shell
+styles.css          board + UI styling
+js/engine.js        pure backgammon engine (rules, legal sequences)
+js/ai.js            heuristic AI over legal sequences
+js/keccak.js        dependency-free Keccak-256
+js/chain.js         wallet + Soneium integration; CONTRACT_ADDRESS lives here
+js/app.js           UI + game flow
+contracts/BackgammonRegistry.sol   match registry (Solidity 0.8.24, MIT)
+deploy.html         unlinked page to deploy the contract from your own wallet
+tests/engine.test.mjs        engine / AI / keccak unit tests
+```
+
+## Run locally
+
+```bash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+## Tests
+
+```bash
+node tests/engine.test.mjs
+cd contracts && npm install && node compile-and-test.mjs
+```
+
+The contract script compiles with solc 0.8.24 (optimizer, 200 runs), writes the
+ABI/bytecode, injects the bytecode into `deploy.html`, and runs the full
+start/finish flow plus rejection cases on a local EVM.
+
+## Deploy the contract (Soneium)
+
+Done for Soneium mainnet (address above). For a fresh deployment on another
+chain, the contract is deployed by the project owner from their own wallet so
+they are the deployer of record:
+
+1. Open `deploy.html` on the live site (it is intentionally unlinked).
+2. Connect the builder wallet; the page switches/adds Soneium
+   (chain 1868, RPC `https://rpc.soneium.org`, explorer
+   `https://soneium.blockscout.com`). A small amount of ETH on Soneium is needed
+   for gas.
+3. Confirm the deployment, copy the contract address.
+4. Set `CONTRACT_ADDRESS` at the top of `js/chain.js` to that address and
+   redeploy the site. Until then, onchain mode shows a clear notice and
+   practice mode works normally.
+5. Verify the source on Blockscout: contract `BackgammonRegistry`, compiler `0.8.24`,
+   optimizer enabled with 200 runs, no constructor arguments, MIT.
+
+## Roadmap
+
+- Player-vs-player matches (friend links, matchmaking)
+- Seasons, leaderboards and tournaments
+- Collectible boards / dice / checkers as cosmetics
+- Additional chains alongside Soneium
+
+## License
+
+MIT
