@@ -231,3 +231,28 @@ main{grid-template-columns:minmax(0,1fr) 320px;gap:20px}
 @media (prefers-reduced-motion: reduce){
   .btn-confirm{animation:none}
 }
+
+/* ---------- v1.3: hover preview, click-first controls (drag optional) ---------- */
+#board{-webkit-tap-highlight-color:transparent}
+.checker.movable{cursor:pointer}
+.checker.movable:active{cursor:pointer}
+.point.has-movable,.bar-cell.has-movable{cursor:pointer}
+.point.hover-source,.bar-cell.hover-source{box-shadow:inset 0 0 0 3px #e8c47688,inset 0 0 24px #e8c47644}
+.checker.hovered{outline:3px solid var(--gold);outline-offset:1px;
+  transform:translateY(-4px) scale(1.1);z-index:6;box-shadow:0 0 18px #e8c476}
+.point.bottom .checker.hovered{transform:translateY(4px) scale(1.1)}
+.point.hover-dest::after{border-color:#fff3d6;background:#e8c47655;
+  box-shadow:0 0 20px #e8c476}
+.off-cell.hover-dest{box-shadow:inset 0 0 0 4px #fff3d6,inset 0 0 26px #e8c47666}
+.die-badge{position:absolute;left:50%;transform:translateX(-50%);z-index:7;
+  pointer-events:none;background:linear-gradient(150deg,var(--gold),var(--gold2));
+  color:#2a1608;font-weight:900;font-size:13px;line-height:1;
+  min-width:22px;text-align:center;padding:4px 5px;border-radius:999px;
+  border:1.5px solid #fff3d6;box-shadow:0 4px 10px #000c}
+.point.top .die-badge{bottom:5%}
+.point.bottom .die-badge{top:5%}
+.off-cell.top .die-badge{bottom:8%}
+.off-cell.bottom .die-badge{top:8%}
+.bar-cell .die-badge{top:8%}
+@media(max-width:560px){.die-badge{font-size:11px;min-width:19px;padding:3px 4px}}
+@media (prefers-reduced-motion: reduce){.checker.hovered{transform:none}}

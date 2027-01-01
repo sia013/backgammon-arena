@@ -20,8 +20,11 @@ const reducedMotion = () =>
 const MOVE_MS = () => (reducedMotion() ? 0 : (game && game.auto ? 190 : 320)); // checker slide
 const AI_PAUSE_MS = () => (reducedMotion() ? 80 : (game && game.auto ? 260 : 430)); // AI move pause
 let animating = false;        // input lock while a checker is sliding
-let suppressClickUntil = 0;   // swallow the click that follows a drag
+let suppressClickUntil = 0;   // swallow the click/dblclick that follows a drag
 let lastTap = { source: null, at: 0 };
+let hoverSource = null;       // checker source currently hovered (mouse/pen)
+let deselectTimer = null;     // delayed deselect so a 2nd click can be a double-click
+let lastDoubleMove = { source: null, at: 0 }; // guards native dblclick double-firing
 
 let mode = 'practice';           // 'practice' | 'onchain'
 let account = null;
@@ -109,9 +112,6 @@ function renderBoard() {
   const s = game ? game.state : initialState();
   const moves = nextMoves();
   const movableSources = new Set(moves.map((m) => String(m.from)));
-  const destinations = game && game.selected !== null
-    ? new Set(moves.filter((m) => String(m.from) === String(game.selected)).map((m) => String(m.to)))
-    : new Set();
   const last = game ? game.lastMove : null;
   const lastClass = (key) => {
     if (!last) return '';
@@ -143,7 +143,7 @@ function renderBoard() {
           }));
         }
         if (side === 'bottom') cell.appendChild(label);
-        if (who === HUMAN) cell.addEventListener('click', () => handleCellClick('bar'));
+        if (who === HUMAN && movableSources.has('bar')) cell.classList.add('has-movable');
         board.appendChild(cell);
         continue;
       }
@@ -151,7 +151,6 @@ function renderBoard() {
         const who = p === 'offBlack' ? BLACK : WHITE;
         const cell = document.createElement('div');
         cell.className = `off-cell ${side}` +
-          (who === HUMAN && destinations.has('off') ? ' dest' : '') +
           (who === HUMAN ? lastClass('off') : '');
         cell.dataset.cell = `off-${who}`;
         const label = document.createElement('div');
@@ -162,7 +161,6 @@ function renderBoard() {
           cell.appendChild(checkerEl(who, s.off[who], { badge: i === shown - 1 && s.off[who] > MAX_SHOWN }));
         }
         if (side === 'bottom') cell.appendChild(label);
-        if (who === HUMAN) cell.addEventListener('click', () => handleCellClick('off'));
         board.appendChild(cell);
         continue;
       }
@@ -170,7 +168,6 @@ function renderBoard() {
       const cell = document.createElement('div');
       const colorClass = (p % 2 === 0) ? 'turq' : 'cream';
       cell.className = `point ${side} ${colorClass}` +
-        (destinations.has(String(p)) ? ' dest' : '') +
         (movableSources.has(String(p)) ? ' has-movable' : '') + lastClass(String(p));
       cell.dataset.cell = String(p);
       cell.setAttribute('role', 'gridcell');
@@ -193,12 +190,12 @@ function renderBoard() {
         }));
       }
       cell.appendChild(stack);
-      cell.addEventListener('click', () => handleCellClick(p));
       board.appendChild(cell);
     }
   };
   renderRow(TOP_POINTS, 'top');
   renderRow(BOTTOM_POINTS, 'bottom');
+  applyPreview();
 
   $('aiPip').textContent = `pip ${pipCount(s, AI)} · off ${s.off[AI]}`;
   $('humanPip').textContent = `pip ${pipCount(s, HUMAN)} · off ${s.off[HUMAN]}`;
@@ -216,6 +213,60 @@ function cellEl(key) {
 function topCheckerEl(sourceKey) {
   const els = $('board').querySelectorAll(`[data-checker-source="${sourceKey}"]`);
   return els.length ? els[els.length - 1] : null;
+}
+
+// Cell key <-> move source/destination mapping.
+function sourceFromCellKey(key) {
+  if (key === 'bar-white') return 'bar';
+  if (/^\d+$/.test(key)) return Number(key);
+  return null;
+}
+function cellKeyForSource(source) {
+  return source === 'bar' ? 'bar-white' : String(source);
+}
+function cellKeyForDest(to) {
+  return to === 'off' ? 'off-white' : String(to);
+}
+
+// Hover/selection preview: highlight the previewed checker and glow every
+// legal destination for the remaining dice, each with a die-number badge.
+// Hover wins while the mouse is over a movable checker; otherwise the
+// click-selected checker's preview stays. DOM-only (no re-render), so it
+// never disturbs pointer state mid-hover.
+function applyPreview() {
+  const board = $('board');
+  if (!board) return;
+  board.querySelectorAll('.die-badge').forEach((b) => b.remove());
+  board.querySelectorAll('.dest, .hover-dest, .hover-source').forEach((c) =>
+    c.classList.remove('dest', 'hover-dest', 'hover-source'));
+  board.querySelectorAll('.checker.hovered').forEach((c) => c.classList.remove('hovered'));
+  if (!game || game.phase !== 'moving' || animating || game.auto) return;
+  const movable = new Set(rawNextMoves().map((m) => String(m.from)));
+  const hovering = hoverSource !== null && movable.has(String(hoverSource));
+  const source = hovering ? hoverSource
+    : (game.selected !== null && movable.has(String(game.selected)) ? game.selected : null);
+  if (source === null) return;
+  const srcCell = cellEl(cellKeyForSource(source));
+  if (srcCell && hovering) srcCell.classList.add('hover-source');
+  const srcChecker = topCheckerEl(String(source));
+  if (srcChecker && hovering) srcChecker.classList.add('hovered');
+  const byDest = new Map();
+  for (const m of rawNextMoves().filter((m) => String(m.from) === String(source))) {
+    const key = cellKeyForDest(m.to);
+    if (!byDest.has(key)) byDest.set(key, []);
+    if (!byDest.get(key).includes(m.die)) byDest.get(key).push(m.die);
+  }
+  for (const [key, dice] of byDest) {
+    const cell = cellEl(key);
+    if (!cell) continue;
+    cell.classList.add('dest');
+    if (hovering) cell.classList.add('hover-dest');
+    const badge = document.createElement('span');
+    badge.className = 'die-badge';
+    badge.textContent = dice.sort((a, b) => b - a).join('/');
+    badge.setAttribute('aria-hidden', 'true');
+    cell.appendChild(badge);
+  }
 }
 // Center point (board-relative) where a checker landing on `to` should end up.
 function landingCenter(to, who) {
@@ -352,7 +403,7 @@ function invalidTapHint() {
   void el.offsetWidth;
   el.classList.add('shake');
   if (game && game.dice) {
-    setStatus(`That checker can't move with ${game.dice.join('-')} — tap a glowing checker, or drag it.`);
+    setStatus(`That checker can't move with ${game.dice.join('-')} — hover or tap a glowing checker.`);
     el.classList.add('shake');
   }
 }
@@ -610,6 +661,10 @@ async function playTurn(who, dice) {
   game.candidates = legalSequences(game.state, who, dice);
   game.turnRecorded = false;
   lastTap = { source: null, at: 0 };
+  lastDoubleMove = { source: null, at: 0 };
+  suppressClickUntil = 0;
+  hoverSource = null;
+  cancelDeselect();
   const maxMoves = game.candidates[0] ? game.candidates[0].length : 0;
 
   if (maxMoves === 0) {
@@ -668,7 +723,8 @@ async function playTurn(who, dice) {
   preselectIfSingleSource();
   const total = dice[0] === dice[1] ? 4 : 2;
   setStatus(`Your move: ${dice.join('-')} (${Math.min(total, maxMoves)} move${maxMoves > 1 ? 's' : ''}). ` +
-    'Drag a glowing checker, tap it then tap a point, or double-tap to move with the higher die.');
+    'Hover a glowing checker to preview its moves, double-click to move with the higher die, ' +
+    'click then click a point — or drag, if you like.');
   renderBoard(); renderDice(dice, HUMAN); refreshControls();
 }
 
@@ -713,28 +769,55 @@ async function nextTurn(prev) {
   }
 }
 
+function cancelDeselect() {
+  if (deselectTimer) { clearTimeout(deselectTimer); deselectTimer = null; }
+}
+
+// Double-click / double-tap: move this checker with the HIGHER remaining die
+// that legally moves it (falling back to the lower die if only that works).
+// Raw moves keep die variants apart for bear-off overshoots.
+function performHigherDieMove(from) {
+  if (!game || game.phase !== 'moving' || animating || game.auto) return false;
+  const options = rawNextMoves()
+    .filter((m) => String(m.from) === String(from))
+    .sort((a, b) => b.die - a.die);
+  if (!options.length) return false;
+  cancelDeselect();
+  lastTap = { source: null, at: 0 };
+  hoverSource = null;
+  game.selected = from;
+  lastDoubleMove = { source: String(from), at: Date.now() };
+  performHumanMove(options[0]);
+  return true;
+}
+
 function selectSource(from) {
   if (!game || game.phase !== 'moving' || animating) return;
   const moves = nextMoves().filter((m) => String(m.from) === String(from));
   if (!moves.length) { invalidTapHint(); return; }
-  // Double-tap / double-click: move this checker with the HIGHER remaining
-  // die that legally moves it (falling back to the lower die if only that
-  // one works). Raw moves keep die variants apart for bear-off overshoots.
   const now = Date.now();
   const isDoubleTap = String(lastTap.source) === String(from) && now - lastTap.at < 400;
+  if (isDoubleTap) { performHigherDieMove(from); return; }
   lastTap = { source: from, at: now };
-  if (isDoubleTap) {
-    const options = rawNextMoves()
-      .filter((m) => String(m.from) === String(from))
-      .sort((a, b) => b.die - a.die);
-    if (options.length) {
-      lastTap = { source: null, at: 0 };
-      game.selected = from;
-      performHumanMove(options[0]);
-      return;
-    }
+  if (String(game.selected) === String(from)) {
+    // Already selected (e.g. pre-selected single source): a lone click
+    // deselects, but only after the double-click window has passed, so a
+    // fast second click still counts as a double-click move.
+    cancelDeselect();
+    deselectTimer = setTimeout(() => {
+      deselectTimer = null;
+      if (game && game.phase === 'moving' && !animating &&
+          String(game.selected) === String(from)) {
+        game.selected = null;
+        lastTap = { source: null, at: 0 };
+        renderBoard();
+      }
+    }, 430);
+    renderBoard();
+    return;
   }
-  game.selected = String(game.selected) === String(from) ? null : from;
+  cancelDeselect();
+  game.selected = from;
   renderBoard();
 }
 
@@ -746,7 +829,7 @@ function handleCellClick(key) {
   if (game.selected !== null) {
     const move = nextMoves().find(
       (m) => String(m.from) === String(game.selected) && String(m.to) === String(key));
-    if (move) { performHumanMove(move); return; }
+    if (move) { cancelDeselect(); performHumanMove(move); return; }
   }
   // 2) A point holding a movable checker -> select it.
   if (key !== 'off' && nextMoves().some((m) => String(m.from) === String(key))) {
@@ -761,6 +844,10 @@ async function performHumanMove(move) {
   if (!game || game.phase !== 'moving' || animating) return;
   const g = game;
   lastTap = { source: null, at: 0 };
+  lastDoubleMove = { source: null, at: 0 };
+  suppressClickUntil = 0;
+  hoverSource = null;
+  cancelDeselect();
   animating = true;
   game.selected = null;
   renderBoard();
@@ -785,40 +872,54 @@ async function performHumanMove(move) {
   if (game === g) await humanTurnExhausted();
 }
 
-// ---------- drag & drop (Pointer Events: mouse + touch) ----------
-let drag = null; // { source, startX, startY, active, clone, dests:[{key,rect,move}] }
+// ---------- board input: hover preview, click, double-click, optional drag ----------
+// IMPORTANT: pointer capture is taken ONLY once a press has moved past the
+// drag threshold. Capturing on pointerdown retargets the following click /
+// dblclick to #board in real browsers, so cell clicks never fire and the
+// player is forced to drag (the v1.2 bug). A press with <7px movement is a
+// click; clicks and double-clicks are handled by delegated board listeners.
+let drag = null; // { source, pointerId, startX, startY, active, clone, dests }
+const DRAG_THRESHOLD_PX = 7;
+
+function cellFromEvent(e) {
+  return e.target && e.target.closest ? e.target.closest('[data-cell]') : null;
+}
 
 function boardPointerDown(e) {
-  if (!game || game.phase !== 'moving' || animating) return;
-  const cell = e.target.closest ? e.target.closest('[data-cell]') : null;
+  if (!game || game.phase !== 'moving' || animating || game.auto) return;
+  if (e.isPrimary === false) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const cell = cellFromEvent(e);
   if (!cell) return;
-  const key = cell.dataset.cell;
-  const source = key === 'bar-white' ? 'bar' : (/^\d+$/.test(key) ? Number(key) : null);
+  const source = sourceFromCellKey(cell.dataset.cell);
   if (source === null) return;
   if (!nextMoves().some((m) => String(m.from) === String(source))) return;
-  drag = { source, startX: e.clientX, startY: e.clientY, active: false, clone: null, dests: [] };
-  try { $('board').setPointerCapture(e.pointerId); } catch {}
+  // Candidate only — no capture, no preventDefault: a plain click must be
+  // free to fire click/dblclick on the cell.
+  drag = { source, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+           active: false, clone: null, dests: [] };
 }
 
 function boardPointerMove(e) {
-  if (!drag) return;
+  if (!drag || e.pointerId !== drag.pointerId) return;
   const dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
   if (!drag.active) {
-    if (Math.hypot(dx, dy) < 7) return; // still a tap, not a drag
-    // Begin drag: select the source and glow its destinations without a
-    // full re-render (which would drop pointer capture).
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return; // still a click, not a drag
+    // Real drag starting: NOW capture, so moves keep tracking outside cells.
     drag.active = true;
+    cancelDeselect();
+    hoverSource = null;
     game.selected = drag.source;
-    const moves = nextMoves().filter((m) => String(m.from) === String(drag.source));
+    applyPreview(); // glows destinations + die badges for the drag source
     const seen = new Set();
-    for (const m of moves) {
-      const cellKey = m.to === 'off' ? 'off-white' : String(m.to);
+    for (const m of nextMoves().filter((m) => String(m.from) === String(drag.source))) {
+      const cellKey = cellKeyForDest(m.to);
       const cell = cellEl(cellKey);
       if (!cell || seen.has(cellKey)) continue;
       seen.add(cellKey);
-      cell.classList.add('dest');
       drag.dests.push({ key: m.to, cell, move: m });
     }
+    try { $('board').setPointerCapture(e.pointerId); } catch {}
     const srcEl = topCheckerEl(String(drag.source));
     if (srcEl) {
       srcEl.classList.add('selected');
@@ -841,7 +942,6 @@ function boardPointerMove(e) {
       `translate(${e.clientX - drag.cloneOffset.x - parseFloat(drag.clone.style.left)}px,` +
       `${e.clientY - drag.cloneOffset.y - parseFloat(drag.clone.style.top)}px) scale(1.12)`;
   }
-  // Highlight the destination currently under the pointer.
   for (const d of drag.dests) {
     const r = d.cell.getBoundingClientRect();
     const over = e.clientX >= r.left - 6 && e.clientX <= r.right + 6 &&
@@ -851,13 +951,13 @@ function boardPointerMove(e) {
 }
 
 function boardPointerUp(e) {
-  if (!drag) return;
+  if (!drag || e.pointerId !== drag.pointerId) return;
   const wasActive = drag.active;
   const dests = drag.dests;
   if (drag.clone) drag.clone.remove();
   drag = null;
-  if (!wasActive) return; // plain tap: the click handler will deal with it
-  suppressClickUntil = Date.now() + 350;
+  if (!wasActive) return; // plain click: the click handler deals with it
+  suppressClickUntil = Date.now() + 400; // swallow click + dblclick after a drag
   const hit = dests.find((d) => {
     const r = d.cell.getBoundingClientRect();
     return e.clientX >= r.left - 10 && e.clientX <= r.right + 10 &&
@@ -868,15 +968,78 @@ function boardPointerUp(e) {
   } else {
     // Dropped elsewhere: cancel cleanly, keep the checker selected.
     renderBoard();
-    setStatus('Drag cancelled — tap a highlighted point, or drag again.');
+    setStatus('Drag cancelled — click a highlighted point, or double-click the checker.');
   }
 }
 
-function boardPointerCancel() {
-  if (!drag) return;
+function boardPointerCancel(e) {
+  if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.pointerId)) return;
+  const wasActive = drag.active;
   if (drag.clone) drag.clone.remove();
   drag = null;
-  renderBoard();
+  if (wasActive) renderBoard();
+}
+
+// Hover preview (fine pointers only; touch uses tap / double-tap).
+function boardPointerOver(e) {
+  if (drag && drag.active) return;
+  if (e.buttons) return;
+  if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+  if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  if (!game || game.phase !== 'moving' || animating || game.auto) {
+    if (hoverSource !== null) { hoverSource = null; applyPreview(); }
+    return;
+  }
+  const cell = cellFromEvent(e);
+  if (!cell) return;
+  const source = sourceFromCellKey(cell.dataset.cell);
+  const movable = source !== null &&
+    rawNextMoves().some((m) => String(m.from) === String(source));
+  if (movable) {
+    if (String(hoverSource) !== String(source)) {
+      hoverSource = source;
+      applyPreview();
+    }
+    return;
+  }
+  // Keep the preview while hovering one of its destinations; clear otherwise
+  // (a click-selected checker's preview then takes over again).
+  if (hoverSource !== null) {
+    const overDest = rawNextMoves().some((m) =>
+      String(m.from) === String(hoverSource) && cellKeyForDest(m.to) === cell.dataset.cell);
+    if (!overDest) { hoverSource = null; applyPreview(); }
+  }
+}
+
+function boardPointerLeave() {
+  if (hoverSource !== null) { hoverSource = null; applyPreview(); }
+}
+
+// Delegated click: works regardless of re-renders, and (unlike per-cell
+// listeners) still receives clicks whose target is a checker/badge child.
+function boardClick(e) {
+  if (Date.now() < suppressClickUntil) return;
+  const cell = cellFromEvent(e);
+  if (!cell) return;
+  const key = cell.dataset.cell;
+  if (key === 'bar-white') handleCellClick('bar');
+  else if (key === 'off-white') handleCellClick('off');
+  else if (/^\d+$/.test(key)) handleCellClick(Number(key));
+  // bar-black / off-black: not the player's, ignore.
+}
+
+// Native dblclick as a fallback (e.g. slower double-clicks beyond the manual
+// 400ms window). The manual click-click path fires first, so guard against
+// the same double-click moving twice.
+function boardDblClick(e) {
+  if (Date.now() < suppressClickUntil) return;
+  const cell = cellFromEvent(e);
+  if (!cell) return;
+  const source = sourceFromCellKey(cell.dataset.cell);
+  if (source === null) return;
+  if (String(lastDoubleMove.source) === String(source) &&
+      Date.now() - lastDoubleMove.at < 900) return;
+  performHigherDieMove(source);
 }
 
 function checkOver() {
@@ -1024,11 +1187,19 @@ $('confirmBtn').addEventListener('click', () => confirmTurn());
 $('autoBtn').addEventListener('click', () => {
   if (game) setAutoMode(!game.auto);
 });
-// Drag & drop on the board (pointer capture keeps moves tracking outside cells).
+// Board input: hover preview, click / double-click, optional drag.
+// Pointer capture is taken only once a drag actually starts (see above).
 $('board').addEventListener('pointerdown', boardPointerDown);
 $('board').addEventListener('pointermove', boardPointerMove);
 $('board').addEventListener('pointerup', boardPointerUp);
 $('board').addEventListener('pointercancel', boardPointerCancel);
+$('board').addEventListener('pointerover', boardPointerOver);
+$('board').addEventListener('pointerleave', boardPointerLeave);
+$('board').addEventListener('click', boardClick);
+$('board').addEventListener('dblclick', boardDblClick);
+// A press released outside the board must not leave a stale drag candidate.
+window.addEventListener('pointerup', () => { if (drag && !drag.active) drag = null; });
+window.addEventListener('pointercancel', () => { if (drag && !drag.active) drag = null; });
 $('undoBtn').addEventListener('click', () => {
   if (!game || game.auto || (game.phase !== 'moving' && game.phase !== 'confirm') ||
       !game.played.length || animating) return;
@@ -1042,6 +1213,7 @@ $('undoBtn').addEventListener('click', () => {
     ? { from: game.played[game.played.length - 1].from, to: game.played[game.played.length - 1].to, who: HUMAN }
     : null;
   game.selected = null;
+  hoverSource = null;
   preselectIfSingleSource();
   setStatus('Undone. Choose another move.');
   renderBoard(); renderDice(game.dice, HUMAN); refreshControls();

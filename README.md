@@ -31,7 +31,7 @@ Gameplay is fully offchain. An onchain match uses exactly **two transactions**:
 
 Practice mode needs no wallet and sends no transactions.
 
-## Features (v1.2)
+## Features (v1.3)
 
 - Complete backgammon rules: bar entry, hitting blots, blocked points, doubles,
   must-use-maximum-dice and higher-die rules, bearing off (exact + overshoot),
@@ -41,9 +41,10 @@ Practice mode needs no wallet and sends no transactions.
   strength, borne-off count
 - Smooth animated checker movement (including hits flying to the bar and
   bear-offs), AI moves played one at a time with last-move highlighting
-- Drag-and-drop (mouse + touch) or tap-to-move, whole-point tap targets,
-  double-tap / double-click moves a checker with the higher remaining die,
-  glowing movable checkers
+- Hover a glowing checker to preview every legal destination, each with a
+  die-number badge; double-click / double-tap moves a checker with the
+  higher remaining die; click-to-select then click a point, whole-point
+  targets, and optional drag-and-drop (mouse + touch)
 - Spent dice dim with a check, moves-left counter, turn indicator, pip counts,
   single-move undo, move log, resign, copyable JSON game record
 - **Confirm step**: after your dice are used up (or you have no legal move),
@@ -74,7 +75,7 @@ js/app.js           UI + game flow
 contracts/BackgammonRegistry.sol   match registry (Solidity 0.8.24, MIT)
 deploy.html         unlinked page to deploy the contract from your own wallet
 tests/engine.test.mjs        engine / AI / keccak unit tests
-tests/ui.test.mjs            jsdom UI playthrough tests (v1.2 controls)
+tests/ui.test.mjs            jsdom UI playthrough tests (v1.3 controls)
 ```
 
 ## Run locally
