@@ -6,6 +6,11 @@
 // Deploy tx: 0x97bddf7a476f6df1f2816ddbdf648b8f3203538d084cc23265de89eba8b41969
 export const CONTRACT_ADDRESS = "0x77226400835a7c65111fd416881d6a79511dd7c1";
 
+// BackgammonSkins on Soneium — NOT deployed yet. siya deploys it himself from
+// deploy.html (so he is deployer of record), then this gets his address.
+// Until then the skin picker shows a "deploy pending" state and sends no tx.
+export const SKINS_CONTRACT_ADDRESS = "";
+
 export const CHAIN = {
   chainId: 1868,
   chainIdHex: "0x74c",
@@ -18,6 +23,7 @@ export const CHAIN = {
 import { keccak256, selector, hexToBytes, bytesToHex, utf8Bytes } from "./keccak.js";
 
 export const contractConfigured = () => /^0x[0-9a-fA-F]{40}$/.test(CONTRACT_ADDRESS);
+export const skinsConfigured = () => /^0x[0-9a-fA-F]{40}$/.test(SKINS_CONTRACT_ADDRESS);
 export const explorerTx = (hash) => `${CHAIN.blockExplorerUrls[0]}/tx/${hash}`;
 export const explorerAddress = (a) => `${CHAIN.blockExplorerUrls[0]}/address/${a}`;
 
@@ -76,12 +82,12 @@ async function waitReceipt(provider, hash) {
   throw new Error("Timed out waiting for the transaction. Check the explorer: " + explorerTx(hash));
 }
 
-async function sendTx(from, data) {
+async function sendTx(from, data, to = CONTRACT_ADDRESS) {
   const provider = getProvider();
   await ensureChain(provider);
   const hash = await provider.request({
     method: "eth_sendTransaction",
-    params: [{ from, to: CONTRACT_ADDRESS, data }],
+    params: [{ from, to, data }],
   });
   const receipt = await waitReceipt(provider, hash);
   return { hash, receipt };
@@ -170,4 +176,24 @@ export async function fetchGlobalStats() {
   });
   const w = decodeWords(res);
   return { started: Number(w[0]), finished: Number(w[1]), players: Number(w[2]) };
+}
+
+// --- board skins (BackgammonSkins) -----------------------------------------
+// Changing skin = one equipSkin transaction (gas only, no payment).
+export async function equipSkinOnchain(from, skinId) {
+  const data = selector("equipSkin(uint8)") + word(skinId);
+  const { hash } = await sendTx(from, data, SKINS_CONTRACT_ADDRESS);
+  return { hash };
+}
+
+export async function fetchEquippedSkin(address) {
+  const provider = getProvider();
+  const call = async (sig) => provider.request({
+    method: "eth_call",
+    params: [{ to: SKINS_CONTRACT_ADDRESS, data: selector(sig) + addrWord(address) }, "latest"],
+  });
+  const [skin, has] = await Promise.all([
+    call("equippedSkin(address)"), call("hasEquippedSkin(address)"),
+  ]);
+  return { skinId: Number(BigInt(skin)), hasEquipped: BigInt(has) !== 0n };
 }

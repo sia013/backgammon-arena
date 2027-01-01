@@ -256,3 +256,151 @@ main{grid-template-columns:minmax(0,1fr) 320px;gap:20px}
 .bar-cell .die-badge{top:8%}
 @media(max-width:560px){.die-badge{font-size:11px;min-width:19px;padding:3px 4px}}
 @media (prefers-reduced-motion: reduce){.checker.hovered{transform:none}}
+
+/* ---------- v1.4: winter mood, skins, center dice, declutter ---------- */
+:root{
+  --pt-a1:#17c9b4; --pt-a2:#0b6e63; --pt-b1:#f0d9a0; --pt-b2:#c79a4b;
+  --frame:#1a0e04; --accent:#e8c476;
+  --chk-w1:#fffdf4; --chk-w2:#eedcae; --chk-w3:#c9ab7c; --chk-w-border:#8a6428; --chk-w-ink:#5a3c1a;
+  --chk-b1:#6b5138; --chk-b2:#2a1a0c; --chk-b3:#120a04; --chk-b-ink:#e8c476;
+  --die1:#fff8e6; --die2:#e8d9b0; --die-pip:#2a1608;
+  --die-ai1:#3a2a18; --die-ai2:#1d1006; --die-ai-pip:#e8c476;
+}
+/* Winter atmosphere around the wooden board */
+body{
+  background:
+    radial-gradient(1000px 540px at 50% -10%, #33506e88 0%, transparent 60%),
+    radial-gradient(760px 480px at 90% 10%, #bfe3ff2e 0%, transparent 55%),
+    radial-gradient(700px 500px at 8% 90%, #6b3d1233 0%, transparent 55%),
+    linear-gradient(180deg,#16222e,#10161f 45%,#0d0a06);
+}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.75;
+  background-image:
+    radial-gradient(2px 2px at 20px 30px,#ffffffd9 50%,transparent 51%),
+    radial-gradient(1.6px 1.6px at 130px 90px,#ffffffb3 50%,transparent 51%),
+    radial-gradient(2.4px 2.4px at 240px 50px,#ffffffcc 50%,transparent 51%),
+    radial-gradient(1.4px 1.4px at 70px 160px,#ffffff99 50%,transparent 51%),
+    radial-gradient(2px 2px at 300px 180px,#ffffffb3 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 180px 230px,#ffffffa6 50%,transparent 51%);
+  background-size:340px 280px;
+  animation:snowFall 14s linear infinite}
+@keyframes snowFall{from{background-position:0 -280px}to{background-position:60px 280px}}
+.wrap{position:relative;z-index:2}
+.board-card,.card{border-color:#7fa8c455;box-shadow:0 18px 44px #000a,0 0 0 1px #ffffff10,inset 0 1px 0 #ffffff22}
+.board-card{position:relative}
+.board-card::before{content:"";position:absolute;top:-3px;left:24px;right:24px;height:9px;
+  border-radius:999px;background:linear-gradient(180deg,#ffffffee,#dceeff88);
+  filter:blur(2px);pointer-events:none}
+.brand-name{background:linear-gradient(90deg,var(--gold),#ffffff,var(--turq));
+  -webkit-background-clip:text;background-clip:text}
+
+/* Declutter */
+header{margin-bottom:10px}
+.side{gap:12px}
+.card{padding:14px 16px}
+.card h2{font-size:13px;margin:0 0 10px}
+.player-row{min-height:0;margin-bottom:8px}
+.status{min-height:40px;margin-top:10px;padding:8px 12px}
+.hint{margin:8px 2px 0;color:var(--muted);font-size:12.5px;text-align:center}
+.log-card details summary{cursor:pointer;font-size:13px;font-weight:800;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--gold)}
+.move-log{max-height:180px;margin-top:8px}
+.field{margin:12px 0 2px}
+select:disabled{opacity:.45;cursor:not-allowed}
+
+/* Board + checkers + dice via skin variables (wood stays the base) */
+#board{border-color:var(--frame)}
+.point.turq::before{background:linear-gradient(180deg,var(--pt-a1),var(--pt-a2))}
+.point.cream::before{background:linear-gradient(180deg,var(--pt-b1),var(--pt-b2))}
+.point.bottom.turq::before{background:linear-gradient(0deg,var(--pt-a1),var(--pt-a2))}
+.point.bottom.cream::before{background:linear-gradient(0deg,var(--pt-b1),var(--pt-b2))}
+.checker.white{background:radial-gradient(circle at 35% 30%,var(--chk-w1),var(--chk-w2) 58%,var(--chk-w3));
+  color:var(--chk-w-ink);border-color:var(--chk-w-border)}
+.checker.black{background:radial-gradient(circle at 35% 30%,var(--chk-b1),var(--chk-b2) 62%,var(--chk-b3));
+  color:var(--chk-b-ink)}
+.checker-dot.white{background:radial-gradient(circle at 35% 30%,var(--chk-w1),var(--chk-w2) 60%,var(--chk-w3))}
+.checker-dot.black{background:radial-gradient(circle at 35% 30%,var(--chk-b1),var(--chk-b2) 65%,var(--chk-b3))}
+
+/* Dice in the middle of the board: yours right, AI left */
+.board-wrap{position:relative;width:min(100%,calc((100dvh - 228px)*1.32));margin-inline:auto}
+.board-wrap #board{width:100%}
+.dice-center{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:6px;pointer-events:none}
+.dice-center.human{align-items:flex-end;padding-right:15%}
+.dice-center.ai{align-items:flex-start;padding-left:15%}
+.dice-group{display:flex;gap:10px;align-items:center}
+.die{width:clamp(36px,6.2vw,56px);height:clamp(36px,6.2vw,56px);
+  background:linear-gradient(150deg,var(--die1),var(--die2));
+  box-shadow:0 10px 20px #000c,inset 0 0 0 2px #00000022,inset 0 -6px 10px #0003,inset 0 5px 8px #fff9}
+.die.ai{background:linear-gradient(150deg,var(--die-ai1),var(--die-ai2))}
+.die i{background:radial-gradient(circle at 35% 30%,#00000055,var(--die-pip) 65%)}
+.die.ai i{background:radial-gradient(circle at 35% 30%,#ffffff88,var(--die-ai-pip) 65%)}
+.die.rolling{animation:diceTumble .55s cubic-bezier(.25,.8,.35,1) both}
+@keyframes diceTumble{
+  0%{transform:translateY(-46px) rotate(calc(var(--rot,10deg) * -3)) scale(.8);opacity:.4}
+  45%{transform:translateY(4px) rotate(var(--rot,10deg)) scale(1.06);opacity:1}
+  65%{transform:translateY(-12px) rotate(calc(var(--rot,10deg) * -.6)) scale(1)}
+  82%{transform:translateY(2px) rotate(calc(var(--rot,10deg) * .35))}
+  100%{transform:translateY(0) rotate(0) scale(1)}
+}
+.dice-label{background:#000a;border:1px solid var(--line);border-radius:999px;
+  padding:2px 10px;color:var(--ink);font-size:12px;font-weight:700}
+@media(max-width:560px){
+  .board-wrap{width:100%}
+  .dice-center.human{padding-right:9%}
+  .dice-center.ai{padding-left:9%}
+  .dice-group{gap:6px}
+  .hint{font-size:11.5px}
+}
+
+/* Skin picker */
+.skin-row{display:flex;gap:10px}
+.skin-swatch{width:44px;height:44px;border-radius:12px;cursor:pointer;padding:0;
+  border:2px solid #ffffff2e;box-shadow:0 6px 14px #0009,inset 0 1px 0 #fff6;transition:.15s}
+.skin-swatch:hover{transform:translateY(-2px)}
+.skin-swatch.active{border-color:var(--gold);box-shadow:0 0 0 2px #e8c47688,0 8px 16px #000a}
+.skin-swatch-0{background:linear-gradient(135deg,#14b8a6 0 50%,#e8c476 50% 100%)}
+.skin-swatch-1{background:linear-gradient(135deg,#dff3ff 0 50%,#5aa7d6 50% 100%)}
+.skin-swatch-2{background:linear-gradient(135deg,#22d3ee 0 50%,#e879f9 50% 100%)}
+.skin-swatch-3{background:linear-gradient(135deg,#0f7a4d 0 50%,#e8c476 50% 100%)}
+.skin-swatch-4{background:linear-gradient(135deg,#e07840 0 50%,#f2c879 50% 100%)}
+.skin-status{margin:9px 0 0;color:var(--muted);font-size:12.5px;min-height:1.1em}
+
+/* Skins (board frame/points/checkers/dice; wooden base tinted per skin) */
+body[data-skin="1"]{ /* Winter Frost */
+  --wood1:#2c3e4e; --wood2:#1a2836; --frame:#0e1a26;
+  --pt-a1:#dff3ff; --pt-a2:#7db8dd; --pt-b1:#5aa7d6; --pt-b2:#2c5f86;
+  --chk-w1:#ffffff; --chk-w2:#dff3ff; --chk-w3:#a9cfe8; --chk-w-border:#5aa7d6; --chk-w-ink:#1d4e6e;
+  --chk-b1:#4a6a86; --chk-b2:#1d3448; --chk-b3:#0c1a28; --chk-b-ink:#bfe3ff;
+  --die1:#ffffff; --die2:#cfe9fa; --die-pip:#1d4e6e;
+  --die-ai1:#2c5f86; --die-ai2:#12283c; --die-ai-pip:#dff3ff;
+}
+body[data-skin="2"]{ /* Midnight Neon */
+  --wood1:#1c1030; --wood2:#0e0820; --frame:#07040f;
+  --pt-a1:#22d3ee; --pt-a2:#0e7490; --pt-b1:#e879f9; --pt-b2:#86198f;
+  --chk-w1:#ecfeff; --chk-w2:#a5f3fc; --chk-w3:#22d3ee; --chk-w-border:#0e7490; --chk-w-ink:#164e63;
+  --chk-b1:#701a75; --chk-b2:#3b0764; --chk-b3:#17052e; --chk-b-ink:#f0abfc;
+  --die1:#ecfeff; --die2:#a5f3fc; --die-pip:#86198f;
+  --die-ai1:#3b0764; --die-ai2:#17052e; --die-ai-pip:#22d3ee;
+}
+body[data-skin="3"]{ /* Royal Emerald & Gold */
+  --wood1:#123324; --wood2:#0a2015; --frame:#06150d;
+  --pt-a1:#17a866; --pt-a2:#0a5c38; --pt-b1:#f0d9a0; --pt-b2:#b8862f;
+  --chk-w1:#fffdf4; --chk-w2:#f0d9a0; --chk-w3:#c79a4b; --chk-w-border:#8a6428; --chk-w-ink:#5a3c1a;
+  --chk-b1:#1d7a4d; --chk-b2:#0a3d24; --chk-b3:#04170d; --chk-b-ink:#e8c476;
+  --die1:#fff8e6; --die2:#e8c476; --die-pip:#0a5c38;
+  --die-ai1:#0a3d24; --die-ai2:#04170d; --die-ai-pip:#e8c476;
+}
+body[data-skin="4"]{ /* Desert Sunset */
+  --wood1:#4a2410; --wood2:#331708; --frame:#200e04;
+  --pt-a1:#e07840; --pt-a2:#9c4416; --pt-b1:#f2c879; --pt-b2:#c98a3a;
+  --chk-w1:#fff6e0; --chk-w2:#f2c879; --chk-w3:#d99a4a; --chk-w-border:#9c6416; --chk-w-ink:#6e3d0c;
+  --chk-b1:#8a4a2a; --chk-b2:#4a2110; --chk-b3:#240f04; --chk-b-ink:#f2c879;
+  --die1:#fff6e0; --die2:#f2c879; --die-pip:#9c4416;
+  --die-ai1:#4a2110; --die-ai2:#240f04; --die-ai-pip:#f2c879;
+}
+@media (prefers-reduced-motion: reduce){
+  .snow{display:none}
+  .die.rolling{animation:none}
+  .skin-swatch{transition:none}
+}

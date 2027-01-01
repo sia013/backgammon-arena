@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deploy BackgammonRegistry — Backgammon Arena</title>
+<title>Deploy contracts — Backgammon Arena</title>
 <meta name="robots" content="noindex">
 <style>
   body{margin:0;min-height:100vh;background:linear-gradient(180deg,#1d1006,#0d0703);color:#f5ead2;
@@ -25,7 +25,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Deploy BackgammonRegistry</h1>
+  <h1>Deploy contracts</h1>
   <p class="sub">This page deploys the Backgammon Arena registry contract to <strong>Soneium</strong>
   from <strong>your own wallet</strong>, so you are the deployer of record.
   The contract holds no funds and has no owner or admin functions.</p>
@@ -49,6 +49,22 @@
       <li>Muse wires it into <code>js/chain.js</code> (<code>CONTRACT_ADDRESS</code>), redeploys the site and pushes to GitHub.</li>
       <li>Verify the source on the explorer (details below) so players can read the contract.</li>
     </ol>
+  </div>
+
+
+  <div class="card">
+    <h2>BackgammonSkins — board skins (new in v1.4)</h2>
+    <p>Records each player's equipped board skin. Changing skin in the game sends one
+    <code>equipSkin</code> transaction (gas only, no payment). No owner, no admin, no payable
+    functions, holds no funds. Deploy it from your main builder wallet so you are the
+    deployer of record, then send the address to Muse to wire into
+    <code>js/chain.js</code> (<code>SKINS_CONTRACT_ADDRESS</code>).</p>
+    <button id="deploySkinsBtn" type="button">Connect wallet &amp; deploy BackgammonSkins</button>
+    <div class="status" id="skinsStatus"></div>
+    <div id="skinsResult"></div>
+    <p>Verify afterwards like the registry: contract <code>BackgammonSkins</code>,
+    file <code>contracts/BackgammonSkins.sol</code>, compiler <code>0.8.24</code>,
+    optimizer <code>enabled, 200 runs</code>, license <code>MIT</code>, no constructor arguments.</p>
   </div>
 
   <div class="card">
@@ -86,21 +102,24 @@ async function ensureChain(provider) {
   }
 }
 
-$("deployBtn").addEventListener("click", async () => {
+const SKINS_BYTECODE = /*SKINS_BYTECODE_START*/"0x608060405234801561000f575f80fd5b506102808061001d5f395ff3fe608060405234801561000f575f80fd5b5060043610610055575f3560e01c8063089cd58c146100595780630f10223c1461009957806370d0b233146100ae578063a493bfd5146100eb578063df2b056214610101575b5f80fd5b6100846100673660046101d8565b6001600160a01b03165f9081526002602052604090205460ff1690565b60405190151581526020015b60405180910390f35b6100ac6100a7366004610205565b610109565b005b6100d96100bc3660046101d8565b6001600160a01b03165f9081526001602052604090205460ff1690565b60405160ff9091168152602001610090565b6100f35f5481565b604051908152602001610090565b6100d9600481565b600460ff821611156101505760405162461bcd60e51b815260206004820152600c60248201526b34b73b30b634b21039b5b4b760a11b604482015260640160405180910390fd5b335f908152600160208181526040808420805460ff871660ff19918216179091556002909252832080549091168217905581549091908190610193908490610225565b90915550506040805160ff8316815242602082015233917fe16ccc2f0186f970eddf186ec9de7fdb6d65ef97c5e6c3f8ef8f478ba44868d1910160405180910390a250565b5f602082840312156101e8575f80fd5b81356001600160a01b03811681146101fe575f80fd5b9392505050565b5f60208284031215610215575f80fd5b813560ff811681146101fe575f80fd5b8082018082111561024457634e487b7160e01b5f52601160045260245ffd5b9291505056fea2646970667358221220b4423cc92e7d9907627eb287f37d59c5140892fb4213a85772d696f88ac2989064736f6c63430008180033"/*SKINS_BYTECODE_END*/;
+
+async function deployContract(bytecode, btn, statusEl, resultEl, name) {
   const provider = window.ethereum;
-  if (!provider) { setStatus("No wallet found. Open this page in a browser with MetaMask or another EVM wallet."); return; }
-  if (!BYTECODE || BYTECODE.length < 10) { setStatus("Bytecode missing — run contracts/compile-and-test.mjs first."); return; }
-  $("deployBtn").disabled = true;
+  const set = (t) => { statusEl.textContent = t; };
+  if (!provider) { set("No wallet found. Open this page in a browser with MetaMask or another EVM wallet."); return; }
+  if (!bytecode || bytecode.length < 10) { set("Bytecode missing — run the compile script first."); return; }
+  btn.disabled = true;
   try {
     const accounts = await provider.request({ method: "eth_requestAccounts" });
     const from = accounts[0];
     await ensureChain(provider);
-    setStatus("Connected: " + from + ". Confirm the deployment transaction in your wallet…");
+    set("Connected: " + from + ". Confirm the " + name + " deployment in your wallet…");
     const hash = await provider.request({
       method: "eth_sendTransaction",
-      params: [{ from, data: BYTECODE }],
+      params: [{ from, data: bytecode }],
     });
-    setStatus("Deployment sent: " + hash + " — waiting for confirmation…");
+    set("Deployment sent: " + hash + " — waiting for confirmation…");
     let receipt = null;
     for (let i = 0; i < 120 && !receipt; i++) {
       receipt = await provider.request({ method: "eth_getTransactionReceipt", params: [hash] });
@@ -109,16 +128,21 @@ $("deployBtn").addEventListener("click", async () => {
     if (!receipt) throw new Error("Timed out. Check the transaction on the explorer: https://soneium.blockscout.com/tx/" + hash);
     if (receipt.status !== "0x1") throw new Error("Deployment transaction reverted.");
     const addr = receipt.contractAddress;
-    setStatus("Deployed successfully. Send this address to Muse:");
-    $("result").innerHTML =
+    set(name + " deployed. Send this address to Muse:");
+    resultEl.innerHTML =
       '<p class="addr">' + addr + '</p>' +
       '<p><a href="https://soneium.blockscout.com/address/' + addr + '" target="_blank" rel="noopener">View contract on Soneium explorer</a>' +
       ' · <a href="https://soneium.blockscout.com/tx/' + hash + '" target="_blank" rel="noopener">Deployment transaction</a></p>';
   } catch (err) {
-    setStatus(err.message || "Deployment failed.");
-    $("deployBtn").disabled = false;
+    set(err.message || "Deployment failed.");
+    btn.disabled = false;
   }
-});
+}
+
+$("deployBtn").addEventListener("click", () =>
+  deployContract(BYTECODE, $("deployBtn"), $("status"), $("result"), "BackgammonRegistry"));
+$("deploySkinsBtn").addEventListener("click", () =>
+  deployContract(SKINS_BYTECODE, $("deploySkinsBtn"), $("skinsStatus"), $("skinsResult"), "BackgammonSkins"));
 </script>
 </body>
 </html>

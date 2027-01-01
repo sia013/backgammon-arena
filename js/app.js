@@ -7,7 +7,7 @@ import {
   CONTRACT_ADDRESS, contractConfigured, connectWallet, getProvider,
   randomSeed, seedCommitment, diceFromSeed, recordHashOf,
   startMatchOnchain, finishMatchOnchain, fetchPlayerStats, fetchGlobalStats,
-  explorerTx, explorerAddress,
+  explorerTx, explorerAddress, skinsConfigured, equipSkinOnchain, fetchEquippedSkin,
 } from './chain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,15 +20,120 @@ const reducedMotion = () =>
 const MOVE_MS = () => (reducedMotion() ? 0 : (game && game.auto ? 190 : 320)); // checker slide
 const AI_PAUSE_MS = () => (reducedMotion() ? 80 : (game && game.auto ? 260 : 430)); // AI move pause
 let animating = false;        // input lock while a checker is sliding
-let suppressClickUntil = 0;   // swallow the click/dblclick that follows a drag
-let lastTap = { source: null, at: 0 };
+let suppressClickUntil = 0;   // swallow the click that follows a drag
 let hoverSource = null;       // checker source currently hovered (mouse/pen)
-let deselectTimer = null;     // delayed deselect so a 2nd click can be a double-click
-let lastDoubleMove = { source: null, at: 0 }; // guards native dblclick double-firing
 
 let mode = 'practice';           // 'practice' | 'onchain'
 let account = null;
 let game = null;                 // current game object or null
+
+// ---------- board skins ----------
+// Classic Wood is free/default. Changing skin = one equipSkin tx on Soneium
+// (gas only) once BackgammonSkins is deployed and configured in chain.js.
+const SKINS = [
+  { id: 0, name: 'Classic Wood' },
+  { id: 1, name: 'Winter Frost' },
+  { id: 2, name: 'Midnight Neon' },
+  { id: 3, name: 'Royal Emerald' },
+  { id: 4, name: 'Desert Sunset' },
+];
+let currentSkin = 0;
+try {
+  const saved = Number(localStorage.getItem('backgammon-arena-skin'));
+  if (Number.isInteger(saved) && saved >= 0 && saved < SKINS.length) currentSkin = saved;
+} catch {}
+let onchainSkin = null; // { skinId, hasEquipped } once read from chain
+let skinBusy = false;
+
+function applySkin(id, persist = true) {
+  currentSkin = id;
+  document.body.dataset.skin = String(id);
+  if (persist) { try { localStorage.setItem('backgammon-arena-skin', String(id)); } catch {} }
+  document.querySelectorAll('#skinRow .skin-swatch').forEach((b) => {
+    const active = Number(b.dataset.skin) === id;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+  const el = $('skinStatus');
+  if (el && !skinBusy) {
+    el.textContent = skinsConfigured()
+      ? `${SKINS[id].name} · change = 1 tx`
+      : `${SKINS[id].name} · skins deploy pending`;
+  }
+}
+
+function renderSkinPicker() {
+  const row = $('skinRow');
+  if (!row) return;
+  row.innerHTML = '';
+  for (const skin of SKINS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `skin-swatch skin-swatch-${skin.id}`;
+    b.dataset.skin = String(skin.id);
+    b.title = skin.id === 0 ? skin.name : `${skin.name} (1 tx to equip)`;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', skin.name);
+    b.addEventListener('click', () => selectSkin(skin.id));
+    row.appendChild(b);
+  }
+  applySkin(currentSkin, false);
+}
+
+// deps are injectable for tests (mock wallet/tx); real flow uses chain.js.
+async function selectSkin(id, deps = {}) {
+  if (skinBusy || id === currentSkin) return false;
+  const configured = deps.configured !== undefined ? deps.configured : skinsConfigured();
+  const status = $('skinStatus');
+  if (!configured) {
+    if (status) status.textContent = 'Skins deploy pending — Classic stays on.';
+    setStatus('Skin change needs the skins contract — deploy pending.');
+    return false;
+  }
+  skinBusy = true;
+  try {
+    if (!account && !deps.account) await onConnect();
+    const from = deps.account || account;
+    if (!from) return false;
+    const fetchSkin = deps.fetchEquippedSkin || fetchEquippedSkin;
+    const chainState = await fetchSkin(from);
+    onchainSkin = chainState;
+    if (chainState.hasEquipped && chainState.skinId === id) {
+      applySkin(id);
+      setStatus(`${SKINS[id].name} equipped.`);
+      return true;
+    }
+    if (id === 0 && !chainState.hasEquipped) { // nothing equipped: Classic is free
+      applySkin(0);
+      setStatus('Classic Wood equipped.');
+      return true;
+    }
+    if (status) status.textContent = `Confirm in wallet — equip ${SKINS[id].name}…`;
+    setStatus(`Confirm in wallet — equip ${SKINS[id].name} (1 tx, gas only).`);
+    const equip = deps.equipSkinOnchain || equipSkinOnchain;
+    const { hash } = await equip(from, id);
+    onchainSkin = { skinId: id, hasEquipped: true };
+    applySkin(id);
+    setStatus(`${SKINS[id].name} equipped onchain.`, 'win');
+    if (hash) txLink('Skin equipped', hash);
+    return true;
+  } catch (err) {
+    setStatus(err.message || 'Skin change failed.', 'lose');
+    return false;
+  } finally {
+    skinBusy = false;
+    applySkin(currentSkin, false); // refresh status line / active swatch
+  }
+}
+
+// On wallet connect the chain is the source of truth for the equipped skin.
+async function syncSkinFromChain() {
+  if (!account || !skinsConfigured() || !getProvider()) return;
+  try {
+    onchainSkin = await fetchEquippedSkin(account);
+    applySkin(onchainSkin.hasEquipped ? onchainSkin.skinId : 0);
+  } catch { /* keep local skin */ }
+}
 
 // game = { state, phase, dice, candidates, played, turnStart, selected,
 //          seed, rollIndex, matchId, record, result, resigned, recorded }
@@ -75,7 +180,7 @@ const TOP_POINTS = [12, 13, 14, 15, 16, 17, null, 18, 19, 20, 21, 22, 23, 'offBl
 const BOTTOM_POINTS = [11, 10, 9, 8, 7, 6, null, 5, 4, 3, 2, 1, 0, 'offWhite'];
 
 // Every legal next move, keeping die variants apart (bearing off the same
-// checker can be legal with two different dice — double-click needs both).
+// checker can be legal with two different dice — both variants matter).
 function rawNextMoves() {
   if (!game || game.phase !== 'moving') return [];
   const idx = game.played.length;
@@ -243,8 +348,7 @@ function applyPreview() {
   if (!game || game.phase !== 'moving' || animating || game.auto) return;
   const movable = new Set(rawNextMoves().map((m) => String(m.from)));
   const hovering = hoverSource !== null && movable.has(String(hoverSource));
-  const source = hovering ? hoverSource
-    : (game.selected !== null && movable.has(String(game.selected)) ? game.selected : null);
+  const source = previewSource();
   if (source === null) return;
   const srcCell = cellEl(cellKeyForSource(source));
   if (srcCell && hovering) srcCell.classList.add('hover-source');
@@ -268,6 +372,16 @@ function applyPreview() {
     cell.appendChild(badge);
   }
 }
+// The checker whose destinations are previewed: hovered one wins, else the
+// pre-selected single source.
+function previewSource() {
+  if (!game || game.phase !== 'moving') return null;
+  const movable = new Set(rawNextMoves().map((m) => String(m.from)));
+  if (hoverSource !== null && movable.has(String(hoverSource))) return hoverSource;
+  if (game.selected !== null && movable.has(String(game.selected))) return game.selected;
+  return null;
+}
+
 // Center point (board-relative) where a checker landing on `to` should end up.
 function landingCenter(to, who) {
   const board = $('board');
@@ -363,29 +477,35 @@ const PIP_MAP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4,
 function renderDice(dice, who, rolling = false) {
   const zone = $('diceZone');
   zone.innerHTML = '';
+  zone.className = 'dice-center' + (dice ? (who === AI ? ' ai' : ' human') : '');
   if (!dice) return;
+  const group = document.createElement('div');
+  group.className = 'dice-group';
   const shown = dice[0] === dice[1] ? [dice[0], dice[0], dice[0], dice[0]] : dice.slice();
   const used = game && game.dice && dice === game.dice ? game.diceUsed.slice() : [];
-  for (const d of shown) {
+  shown.forEach((d, i) => {
     const die = document.createElement('div');
     const spentIdx = used.indexOf(d);
     const spent = spentIdx !== -1;
     if (spent) used.splice(spentIdx, 1);
     die.className = 'die' + (who === AI ? ' ai' : '') + (rolling ? ' rolling' : '') + (spent ? ' used' : '');
+    die.style.animationDelay = `${i * 70}ms`;
+    die.style.setProperty('--rot', `${(i % 2 ? -1 : 1) * (8 + i * 5)}deg`);
     die.setAttribute('aria-label', spent ? `${d}, used` : `${d}`);
-    for (let i = 0; i < 9; i++) {
+    for (let j = 0; j < 9; j++) {
       const pip = document.createElement('i');
-      if (PIP_MAP[d].includes(i)) pip.style.visibility = 'visible';
+      if (PIP_MAP[d].includes(j)) pip.style.visibility = 'visible';
       die.appendChild(pip);
     }
-    zone.appendChild(die);
-  }
+    group.appendChild(die);
+  });
+  zone.appendChild(group);
   if (game && dice === game.dice && (game.phase === 'moving' || game.phase === 'aiTurn' || game.phase === 'confirm')) {
     const left = shown.length - game.diceUsed.length;
     const label = document.createElement('span');
     label.className = 'dice-label';
-    label.textContent = game.phase === 'confirm' ? 'confirm ↓'
-      : left > 0 ? `${left} move${left > 1 ? 's' : ''} left` : 'done';
+    label.textContent = game.phase === 'confirm' ? 'confirm \u2193'
+      : left > 0 ? `${left} left` : 'done';
     zone.appendChild(label);
   }
 }
@@ -403,7 +523,7 @@ function invalidTapHint() {
   void el.offsetWidth;
   el.classList.add('shake');
   if (game && game.dice) {
-    setStatus(`That checker can't move with ${game.dice.join('-')} — hover or tap a glowing checker.`);
+    setStatus(`Can't move with ${game.dice.join('-')}.`);
     el.classList.add('shake');
   }
 }
@@ -418,13 +538,19 @@ function logMove(who, dice, movesText) {
 
 function refreshControls() {
   const inGame = game && game.phase !== 'over';
+  // Difficulty is chosen before the game starts, then locked until it ends.
+  const diff = $('difficulty');
+  if (diff) {
+    diff.disabled = !!inGame;
+    diff.title = inGame ? 'Locked during the game' : '';
+  }
   $('rollBtn').disabled = !(game && game.phase === 'awaitRoll' && !game.auto && !game.rolling);
   $('confirmBtn').hidden = !(game && game.phase === 'confirm' && !game.auto);
   updateAutoButton();
   $('undoBtn').disabled = !(game && !game.auto &&
     (game.phase === 'moving' || game.phase === 'confirm') && game.played.length > 0);
   $('resignBtn').disabled = !inGame;
-  $('newGameBtn').textContent = mode === 'onchain' ? 'New practice game' : 'New game';
+  $('newGameBtn').textContent = 'New game';
   $('copyRecordBtn').hidden = !(game && game.phase === 'over');
   const finishBtn = $('finishOnchainBtn');
   finishBtn.hidden = !(mode === 'onchain' && game && game.phase === 'over' && game.matchId !== null && !game.recorded);
@@ -449,7 +575,7 @@ function updateAutoButton() {
   if (!btn) return;
   const show = !!game && game.phase !== 'over' && (canAutoBearOff() || game.auto);
   btn.hidden = !show;
-  btn.textContent = game && game.auto ? 'Auto: ON — tap to stop' : 'Auto bear-off';
+  btn.textContent = game && game.auto ? 'Auto ON' : 'Auto';
   btn.classList.toggle('active', !!(game && game.auto));
   btn.setAttribute('aria-pressed', game && game.auto ? 'true' : 'false');
 }
@@ -534,9 +660,7 @@ async function finishHumanTurnAndPass() {
 function enterConfirm() {
   game.phase = 'confirm';
   game.selected = null;
-  setStatus(game.played.length
-    ? 'Confirm your move — Undo is still available. The AI rolls only after you confirm.'
-    : `No legal move with ${game.dice.join('-')}. Press Confirm to pass the turn.`);
+  setStatus(game.played.length ? 'Confirm?' : `No move with ${game.dice.join('-')} — Confirm to pass.`);
   renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
   try { $('confirmBtn').focus({ preventScroll: true }); } catch {}
 }
@@ -574,14 +698,14 @@ async function autoPlayHumanTurn() {
     if (nextMoves().length) {
       game.phase = 'moving';
       preselectIfSingleSource();
-      setStatus('Auto off — your move.');
+      setStatus('Your move.');
       renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
     } else {
       await humanTurnExhausted();
     }
     return;
   }
-  setStatus('Auto bear-off…');
+  setStatus('Auto…');
   await humanTurnExhausted();
 }
 
@@ -590,7 +714,7 @@ async function doHumanRoll() {
   const g = game;
   game.rolling = true;
   refreshControls();
-  setStatus(game.auto ? 'Auto bear-off — rolling…' : 'Rolling…');
+  setStatus('Rolling…');
   const dice = rollDice();
   renderDice(dice, HUMAN, true);
   await sleep(reducedMotion() ? 150 : 500);
@@ -606,11 +730,11 @@ function setAutoMode(on) {
   updateAutoButton();
   refreshControls();
   if (!on) {
-    if (game.phase === 'awaitRoll') setStatus('Auto off — your turn, roll the dice.');
-    else if (game.phase === 'moving') setStatus('Auto off — your move.');
+    if (game.phase === 'awaitRoll') setStatus('Your turn — Roll.');
+    else if (game.phase === 'moving') setStatus('Your move.');
     return;
   }
-  setStatus('Auto bear-off on — sit back, the race plays itself. Tap Auto again to stop.');
+  setStatus('Auto on.');
   if (game.phase === 'awaitRoll') {
     const g = game;
     sleep(reducedMotion() ? 120 : 380).then(() => {
@@ -631,22 +755,20 @@ async function startGame(seed) {
   $('moveLog').innerHTML = '';
   renderBoard();
   refreshControls();
-  setStatus('Opening roll — higher die starts and plays both numbers.');
+  setStatus('Opening roll…');
   await sleep(500);
   if (game !== g) return;
   let dice = rollDice();
   while (dice[0] === dice[1]) {
     renderDice(dice, HUMAN, true);
-    setStatus(`Opening roll ${dice[0]}-${dice[1]} — tie, rolling again.`);
+    setStatus(`Tie ${dice[0]}-${dice[1]} — again.`);
     await sleep(900);
     if (game !== g) return;
     dice = rollDice();
   }
   const starter = dice[0] > dice[1] ? HUMAN : AI;
   renderDice(dice, starter, true);
-  setStatus(starter === HUMAN
-    ? `You rolled ${dice[0]}, AI rolled ${dice[1]} — you start with ${dice.join('-')}.`
-    : `You rolled ${dice[0]}, AI rolled ${dice[1]} — AI starts with ${dice.join('-')}.`);
+  setStatus(starter === HUMAN ? `You start · ${dice.join('-')}` : `AI starts · ${dice.join('-')}`);
   await sleep(800);
   if (game !== g) return;
   await playTurn(starter, dice);
@@ -660,11 +782,8 @@ async function playTurn(who, dice) {
   game.selected = null;
   game.candidates = legalSequences(game.state, who, dice);
   game.turnRecorded = false;
-  lastTap = { source: null, at: 0 };
-  lastDoubleMove = { source: null, at: 0 };
   suppressClickUntil = 0;
   hoverSource = null;
-  cancelDeselect();
   const maxMoves = game.candidates[0] ? game.candidates[0].length : 0;
 
   if (maxMoves === 0) {
@@ -678,7 +797,7 @@ async function playTurn(who, dice) {
       logMove(who, dice, '');
       game.record.rolls.push({ turn: who, dice, moves: [] });
     }
-    setStatus(who === HUMAN ? `No legal move with ${dice.join('-')}. Turn passes.` : `AI has no legal move with ${dice.join('-')}.`);
+    setStatus(who === HUMAN ? `No move · ${dice.join('-')}` : `AI: no move · ${dice.join('-')}`);
     renderBoard(); renderDice(dice, who); refreshControls();
     await sleep(reducedMotion() ? 500 : 1100);
     return nextTurn(who);
@@ -686,9 +805,9 @@ async function playTurn(who, dice) {
 
   if (who === AI) {
     game.phase = 'aiTurn';
-    setStatus(`AI rolled ${dice.join('-')} — watch its moves.`);
+    setStatus(`AI · ${dice.join('-')}`);
     renderBoard(); renderDice(dice, AI); refreshControls();
-    const { sequence } = chooseMove(game.state, AI, dice, $('difficulty').value);
+    const { sequence } = chooseMove(game.state, AI, dice, game.record.difficulty);
     await sleep(AI_PAUSE_MS());
     const g = game;
     for (const m of sequence) {
@@ -712,9 +831,9 @@ async function playTurn(who, dice) {
     if (!canAutoBearOff()) {
       game.auto = false;
       updateAutoButton();
-      setStatus('Auto off — contact is possible again. Your move.');
+      setStatus('Your move.');
     } else {
-      setStatus(`Auto bear-off: rolled ${dice.join('-')}.`);
+      setStatus(`Auto · ${dice.join('-')}`);
       renderBoard(); renderDice(dice, HUMAN); refreshControls();
       await autoPlayHumanTurn();
       return;
@@ -722,9 +841,7 @@ async function playTurn(who, dice) {
   }
   preselectIfSingleSource();
   const total = dice[0] === dice[1] ? 4 : 2;
-  setStatus(`Your move: ${dice.join('-')} (${Math.min(total, maxMoves)} move${maxMoves > 1 ? 's' : ''}). ` +
-    'Hover a glowing checker to preview its moves, double-click to move with the higher die, ' +
-    'click then click a point — or drag, if you like.');
+  setStatus(`Your move · ${dice.join('-')}`);
   renderBoard(); renderDice(dice, HUMAN); refreshControls();
 }
 
@@ -746,9 +863,9 @@ async function nextTurn(prev) {
     renderDice(null);
     if (game.auto && !canAutoBearOff()) {
       game.auto = false;
-      setStatus('Auto off — contact is possible again. Your turn — roll the dice.');
+      setStatus('Your turn — Roll.');
     } else {
-      setStatus(game.auto ? 'Auto bear-off — your roll…' : 'Your turn — roll the dice.');
+      setStatus(game.auto ? 'Auto…' : 'Your turn — Roll.');
     }
     renderBoard(); refreshControls();
     if (game.auto) {
@@ -758,23 +875,19 @@ async function nextTurn(prev) {
     }
   } else {
     game.phase = 'aiTurn';
-    setStatus('AI is thinking…');
+    setStatus('AI…');
     renderBoard(); refreshControls();
     await sleep(reducedMotion() ? 250 : 650);
     const dice = rollDice();
     renderDice(dice, AI, true);
-    setStatus('AI is rolling…');
+    setStatus('AI rolling…');
     await sleep(reducedMotion() ? 200 : 550);
     await playTurn(AI, dice);
   }
 }
 
-function cancelDeselect() {
-  if (deselectTimer) { clearTimeout(deselectTimer); deselectTimer = null; }
-}
-
-// Double-click / double-tap: move this checker with the HIGHER remaining die
-// that legally moves it (falling back to the lower die if only that works).
+// Single click/tap on a movable checker: move it immediately with the
+// HIGHER remaining die that legally moves it (lower die if higher blocked).
 // Raw moves keep die variants apart for bear-off overshoots.
 function performHigherDieMove(from) {
   if (!game || game.phase !== 'moving' || animating || game.auto) return false;
@@ -782,72 +895,38 @@ function performHigherDieMove(from) {
     .filter((m) => String(m.from) === String(from))
     .sort((a, b) => b.die - a.die);
   if (!options.length) return false;
-  cancelDeselect();
-  lastTap = { source: null, at: 0 };
   hoverSource = null;
   game.selected = from;
-  lastDoubleMove = { source: String(from), at: Date.now() };
   performHumanMove(options[0]);
   return true;
 }
 
-function selectSource(from) {
-  if (!game || game.phase !== 'moving' || animating) return;
-  const moves = nextMoves().filter((m) => String(m.from) === String(from));
-  if (!moves.length) { invalidTapHint(); return; }
-  const now = Date.now();
-  const isDoubleTap = String(lastTap.source) === String(from) && now - lastTap.at < 400;
-  if (isDoubleTap) { performHigherDieMove(from); return; }
-  lastTap = { source: from, at: now };
-  if (String(game.selected) === String(from)) {
-    // Already selected (e.g. pre-selected single source): a lone click
-    // deselects, but only after the double-click window has passed, so a
-    // fast second click still counts as a double-click move.
-    cancelDeselect();
-    deselectTimer = setTimeout(() => {
-      deselectTimer = null;
-      if (game && game.phase === 'moving' && !animating &&
-          String(game.selected) === String(from)) {
-        game.selected = null;
-        lastTap = { source: null, at: 0 };
-        renderBoard();
-      }
-    }, 430);
-    renderBoard();
-    return;
-  }
-  cancelDeselect();
-  game.selected = from;
-  renderBoard();
-}
-
 // Whole point column (or bar / off tray) is the tap target.
+// 1) Clicking a highlighted destination moves the previewed checker there
+//    with that destination's die (so the lower die stays choosable).
+// 2) Clicking a movable checker moves it with the higher die.
+// A destination click never also triggers a checker move: step 1 returns.
 function handleCellClick(key) {
   if (Date.now() < suppressClickUntil) return;
-  if (!game || game.phase !== 'moving' || animating) return;
-  // 1) A highlighted destination for the selected checker -> move there.
-  if (game.selected !== null) {
-    const move = nextMoves().find(
-      (m) => String(m.from) === String(game.selected) && String(m.to) === String(key));
-    if (move) { cancelDeselect(); performHumanMove(move); return; }
+  if (!game || game.phase !== 'moving' || animating || game.auto) return;
+  const preview = previewSource();
+  if (preview !== null && String(key) !== String(preview)) {
+    const destMoves = rawNextMoves()
+      .filter((m) => String(m.from) === String(preview) && String(m.to) === String(key))
+      .sort((a, b) => b.die - a.die);
+    if (destMoves.length) { hoverSource = null; performHumanMove(destMoves[0]); return; }
   }
-  // 2) A point holding a movable checker -> select it.
-  if (key !== 'off' && nextMoves().some((m) => String(m.from) === String(key))) {
-    selectSource(key);
+  if (key !== 'off' && rawNextMoves().some((m) => String(m.from) === String(key))) {
+    performHigherDieMove(key);
     return;
   }
-  // 3) Anything else -> gentle hint, never a dead end.
   invalidTapHint();
 }
 
 async function performHumanMove(move) {
   if (!game || game.phase !== 'moving' || animating) return;
   const g = game;
-  lastTap = { source: null, at: 0 };
-  lastDoubleMove = { source: null, at: 0 };
-  suppressClickUntil = 0;
   hoverSource = null;
-  cancelDeselect();
   animating = true;
   game.selected = null;
   renderBoard();
@@ -872,12 +951,12 @@ async function performHumanMove(move) {
   if (game === g) await humanTurnExhausted();
 }
 
-// ---------- board input: hover preview, click, double-click, optional drag ----------
+// ---------- board input: hover preview, single click, optional drag ----------
 // IMPORTANT: pointer capture is taken ONLY once a press has moved past the
-// drag threshold. Capturing on pointerdown retargets the following click /
-// dblclick to #board in real browsers, so cell clicks never fire and the
-// player is forced to drag (the v1.2 bug). A press with <7px movement is a
-// click; clicks and double-clicks are handled by delegated board listeners.
+// drag threshold. Capturing on pointerdown retargets the following click to
+// #board in real browsers, so cell clicks never fire and the player is
+// forced to drag (the v1.2 bug). A press with <7px movement is a click,
+// handled by the delegated board click listener.
 let drag = null; // { source, pointerId, startX, startY, active, clone, dests }
 const DRAG_THRESHOLD_PX = 7;
 
@@ -895,7 +974,7 @@ function boardPointerDown(e) {
   if (source === null) return;
   if (!nextMoves().some((m) => String(m.from) === String(source))) return;
   // Candidate only — no capture, no preventDefault: a plain click must be
-  // free to fire click/dblclick on the cell.
+  // free to fire click on the cell.
   drag = { source, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
            active: false, clone: null, dests: [] };
 }
@@ -907,7 +986,6 @@ function boardPointerMove(e) {
     if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return; // still a click, not a drag
     // Real drag starting: NOW capture, so moves keep tracking outside cells.
     drag.active = true;
-    cancelDeselect();
     hoverSource = null;
     game.selected = drag.source;
     applyPreview(); // glows destinations + die badges for the drag source
@@ -957,7 +1035,7 @@ function boardPointerUp(e) {
   if (drag.clone) drag.clone.remove();
   drag = null;
   if (!wasActive) return; // plain click: the click handler deals with it
-  suppressClickUntil = Date.now() + 400; // swallow click + dblclick after a drag
+  suppressClickUntil = Date.now() + 400; // swallow the click after a drag
   const hit = dests.find((d) => {
     const r = d.cell.getBoundingClientRect();
     return e.clientX >= r.left - 10 && e.clientX <= r.right + 10 &&
@@ -968,7 +1046,7 @@ function boardPointerUp(e) {
   } else {
     // Dropped elsewhere: cancel cleanly, keep the checker selected.
     renderBoard();
-    setStatus('Drag cancelled — click a highlighted point, or double-click the checker.');
+    setStatus('Your move.');
   }
 }
 
@@ -980,7 +1058,7 @@ function boardPointerCancel(e) {
   if (wasActive) renderBoard();
 }
 
-// Hover preview (fine pointers only; touch uses tap / double-tap).
+// Hover preview (fine pointers only; touch uses single tap).
 function boardPointerOver(e) {
   if (drag && drag.active) return;
   if (e.buttons) return;
@@ -1028,20 +1106,6 @@ function boardClick(e) {
   // bar-black / off-black: not the player's, ignore.
 }
 
-// Native dblclick as a fallback (e.g. slower double-clicks beyond the manual
-// 400ms window). The manual click-click path fires first, so guard against
-// the same double-click moving twice.
-function boardDblClick(e) {
-  if (Date.now() < suppressClickUntil) return;
-  const cell = cellFromEvent(e);
-  if (!cell) return;
-  const source = sourceFromCellKey(cell.dataset.cell);
-  if (source === null) return;
-  if (String(lastDoubleMove.source) === String(source) &&
-      Date.now() - lastDoubleMove.at < 900) return;
-  performHigherDieMove(source);
-}
-
 function checkOver() {
   const result = gameResult(game.state);
   if (!result) return false;
@@ -1062,10 +1126,10 @@ function endGame(result) {
   const kind = result.backgammon ? ' Backgammon!' : result.gammon ? ' Gammon!' : '';
   if (result.winner === HUMAN) {
     setStatus(`You win ${result.points} point${result.points > 1 ? 's' : ''}.${kind}` +
-      (mode === 'onchain' && game.matchId !== null ? ' Record the result onchain to finish the match.' : ''), 'win');
+      (mode === 'onchain' && game.matchId !== null ? ' Record it onchain.' : ''), 'win');
   } else {
     setStatus(`AI wins ${result.points} point${result.points > 1 ? 's' : ''}.${kind}` +
-      (mode === 'onchain' && game.matchId !== null ? ' Record the result onchain to finish the match.' : ''), 'lose');
+      (mode === 'onchain' && game.matchId !== null ? ' Record it onchain.' : ''), 'lose');
   }
   if (mode === 'practice') savePracticeResult(result.winner === HUMAN);
   renderBoard(); refreshControls();
@@ -1084,7 +1148,7 @@ function savePracticeResult(won) {
 }
 function renderPracticeStats() {
   const s = practiceStats();
-  $('practiceStats').textContent = `Practice record: ${s.w}W – ${s.l}L · win streak ${s.streak}`;
+  $('practiceStats').textContent = `${s.w}W – ${s.l}L · streak ${s.streak}`;
 }
 
 // ---------- onchain ----------
@@ -1100,8 +1164,7 @@ async function refreshOnchainStats() {
   try {
     const [me, global] = await Promise.all([fetchPlayerStats(account), fetchGlobalStats()]);
     $('onchainStats').textContent =
-      `Onchain: ${me.wins}W – ${me.losses}L · streak ${me.winStreak} (best ${me.bestStreak}) · ` +
-      `${global.finished} matches recorded by ${global.players} players`;
+      `${me.wins}W – ${me.losses}L · streak ${me.winStreak} · ${global.finished} matches · ${global.players} players`;
   } catch { /* stats are best-effort */ }
 }
 
@@ -1109,8 +1172,9 @@ async function onConnect() {
   try {
     account = await connectWallet();
     $('connectBtn').textContent = shortAddr(account);
-    setStatus(`Wallet connected: ${shortAddr(account)} on Soneium.`);
+    setStatus(`Connected ${shortAddr(account)}`);
     refreshOnchainStats();
+    syncSkinFromChain();
   } catch (err) {
     setStatus(err.message, 'lose');
   }
@@ -1122,7 +1186,7 @@ async function onStartOnchain() {
     if (!account) await onConnect();
     if (!account) return;
     $('startOnchainBtn').disabled = true;
-    setStatus('Confirm the start-match transaction in your wallet…');
+    setStatus('Confirm in wallet — start match…');
     const seed = randomSeed();
     const { hash, matchId } = await startMatchOnchain(account, 0, seedCommitment(seed));
     $('txLinks').innerHTML = '';
@@ -1143,7 +1207,7 @@ async function onFinishOnchain() {
   if (!game || game.matchId === null || !game.result) return;
   try {
     $('finishOnchainBtn').disabled = true;
-    setStatus('Confirm the record-result transaction in your wallet…');
+    setStatus('Confirm in wallet — record result…');
     const won = game.result.winner === HUMAN;
     const { hash } = await finishMatchOnchain(
       account, game.matchId, won, game.result.points,
@@ -1151,7 +1215,7 @@ async function onFinishOnchain() {
     );
     game.recorded = true;
     txLink('Result recorded', hash);
-    setStatus('Result recorded on Soneium. The seed is now revealed — anyone can re-derive the dice.', 'win');
+    setStatus('Result recorded ✓', 'win');
     refreshControls();
     refreshOnchainStats();
   } catch (err) {
@@ -1170,7 +1234,7 @@ function setMode(next) {
   if (mode === 'onchain' && !contractConfigured()) {
     const notice = $('contractNotice');
     notice.hidden = false;
-    notice.textContent = 'The BackgammonRegistry contract is not deployed on Soneium yet, so onchain matches are not live. Practice mode is fully playable — check back soon.';
+    notice.textContent = 'Registry not deployed yet.';
   }
   refreshControls();
   refreshOnchainStats();
@@ -1187,7 +1251,7 @@ $('confirmBtn').addEventListener('click', () => confirmTurn());
 $('autoBtn').addEventListener('click', () => {
   if (game) setAutoMode(!game.auto);
 });
-// Board input: hover preview, click / double-click, optional drag.
+// Board input: hover preview, single click, optional drag.
 // Pointer capture is taken only once a drag actually starts (see above).
 $('board').addEventListener('pointerdown', boardPointerDown);
 $('board').addEventListener('pointermove', boardPointerMove);
@@ -1196,7 +1260,6 @@ $('board').addEventListener('pointercancel', boardPointerCancel);
 $('board').addEventListener('pointerover', boardPointerOver);
 $('board').addEventListener('pointerleave', boardPointerLeave);
 $('board').addEventListener('click', boardClick);
-$('board').addEventListener('dblclick', boardDblClick);
 // A press released outside the board must not leave a stale drag candidate.
 window.addEventListener('pointerup', () => { if (drag && !drag.active) drag = null; });
 window.addEventListener('pointercancel', () => { if (drag && !drag.active) drag = null; });
@@ -1215,7 +1278,7 @@ $('undoBtn').addEventListener('click', () => {
   game.selected = null;
   hoverSource = null;
   preselectIfSingleSource();
-  setStatus('Undone. Choose another move.');
+  setStatus('Undone.');
   renderBoard(); renderDice(game.dice, HUMAN); refreshControls();
 });
 $('resignBtn').addEventListener('click', () => {
@@ -1229,7 +1292,7 @@ $('copyRecordBtn').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(JSON.stringify(game.record, null, 2));
     $('copyRecordBtn').textContent = 'Copied!';
-    setTimeout(() => { $('copyRecordBtn').textContent = 'Copy game record (JSON)'; }, 1600);
+    setTimeout(() => { $('copyRecordBtn').textContent = 'Copy record (JSON)'; }, 1600);
   } catch { setStatus('Could not copy the record.', 'lose'); }
 });
 if (getProvider() && getProvider().on) {
@@ -1237,6 +1300,7 @@ if (getProvider() && getProvider().on) {
     account = accounts && accounts.length ? accounts[0] : null;
     $('connectBtn').textContent = account ? shortAddr(account) : 'Connect wallet';
     refreshOnchainStats();
+    syncSkinFromChain();
   });
 }
 
@@ -1260,9 +1324,14 @@ export const __testHooks = {
   canAutoBearOff,
   setAutoMode,
   confirmTurn,
+  selectSkin,
+  refreshControls,
+  get currentSkin() { return currentSkin; },
+  get onchainSkin() { return onchainSkin; },
 };
 
 renderPracticeStats();
+renderSkinPicker();
 renderBoard();
 refreshControls();
-startGame(null);
+setStatus('Pick difficulty, then New game.');

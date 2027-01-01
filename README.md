@@ -31,34 +31,33 @@ Gameplay is fully offchain. An onchain match uses exactly **two transactions**:
 
 Practice mode needs no wallet and sends no transactions.
 
-## Features (v1.3)
+## Features (v1.4)
 
 - Complete backgammon rules: bar entry, hitting blots, blocked points, doubles,
   must-use-maximum-dice and higher-die rules, bearing off (exact + overshoot),
   gammon / backgammon scoring (1 / 2 / 3 points)
-- Heuristic AI (Easy / Medium / Hard) that evaluates every legal move sequence:
-  pip count, hits, made points and primes, anchors, blot exposure, home-board
-  strength, borne-off count
-- Smooth animated checker movement (including hits flying to the bar and
-  bear-offs), AI moves played one at a time with last-move highlighting
-- Hover a glowing checker to preview every legal destination, each with a
-  die-number badge; double-click / double-tap moves a checker with the
-  higher remaining die; click-to-select then click a point, whole-point
-  targets, and optional drag-and-drop (mouse + touch)
-- Spent dice dim with a check, moves-left counter, turn indicator, pip counts,
-  single-move undo, move log, resign, copyable JSON game record
+- Heuristic AI (Easy / Medium / Hard) that evaluates every legal move sequence.
+  Difficulty is chosen before the game starts and locked while it runs.
+- **Single-click moves**: click/tap a checker to move it with the higher die;
+  hover previews every destination with a die-number badge, and clicking a
+  highlighted point moves with that point's die. Drag-and-drop also works.
+- Dice roll in the middle of the board — yours on the right, the AI's on the
+  left — with a tumble animation; spent dice dim with a check.
 - **Confirm step**: after your dice are used up (or you have no legal move),
-  the AI rolls only once you press *Confirm move* — Undo stays available
-  until then
+  the AI rolls only once you press *Confirm* — Undo stays available until then.
 - **Auto bear-off**: once all your checkers are home and no AI checker can
-  hit (none in your home board, none on the bar), an *Auto bear-off* button
-  appears; auto mode rolls and plays optimal bear-off moves (auto-confirming
-  each turn) until the game ends or you tap it off
-- Larger board that uses more of the desktop viewport, still fully
-  responsive on mobile
-- Mobile-friendly layout and `prefers-reduced-motion` support
-- Onchain player stats: wins/losses, win streaks, matches recorded
-- Premium Persian-inspired board (dark wood, turquoise and gold), responsive
+  hit, an *Auto* button appears; auto mode rolls and plays optimal bear-off
+  moves until the game ends or you tap it off.
+- **Board skins**: Classic Wood (default) plus Winter Frost, Midnight Neon,
+  Royal Emerald and Desert Sunset. Changing skin sends one `equipSkin`
+  transaction on Soneium (gas only, no payment) to the BackgammonSkins
+  contract; the equipped skin is read back from chain on wallet connect.
+  Until that contract is deployed/configured, the picker shows
+  "skins deploy pending" and sends nothing.
+- Winter atmosphere (snowfall, frosty accents) around the wooden board;
+  `prefers-reduced-motion` disables the snow and animations.
+- Minimal UI copy, move log, resign, copyable JSON game record, onchain
+  player stats (wins/losses, win streaks, matches recorded).
 
 ## Architecture
 
@@ -73,9 +72,10 @@ js/keccak.js        dependency-free Keccak-256
 js/chain.js         wallet + Soneium integration; CONTRACT_ADDRESS lives here
 js/app.js           UI + game flow
 contracts/BackgammonRegistry.sol   match registry (Solidity 0.8.24, MIT)
+contracts/BackgammonSkins.sol      equipped board skin per player (Solidity 0.8.24, MIT)
 deploy.html         unlinked page to deploy the contract from your own wallet
 tests/engine.test.mjs        engine / AI / keccak unit tests
-tests/ui.test.mjs            jsdom UI playthrough tests (v1.3 controls)
+tests/ui.test.mjs            jsdom UI playthrough tests (v1.4 controls)
 ```
 
 ## Run locally
@@ -90,7 +90,7 @@ python3 -m http.server 8000
 ```bash
 node tests/engine.test.mjs
 cd tests && npm install && node ui.test.mjs
-cd ../contracts && npm install && node compile-and-test.mjs
+cd ../contracts && npm install && node compile-and-test.mjs && node compile-skins-and-test.mjs
 ```
 
 The contract script compiles with solc 0.8.24 (optimizer, 200 runs), writes the
@@ -117,11 +117,29 @@ they are the deployer of record:
    arguments, MIT. (Already done for the Soneium deployment above — source
    verified, partial match.)
 
+## Deploy the skins contract (Soneium) — pending
+
+`BackgammonSkins` is compiled and tested locally but **not deployed yet**;
+the project owner deploys it from their own wallet so they are the deployer
+of record:
+
+1. Open https://backgammonarena.vercel.app/deploy.html
+2. In the **BackgammonSkins** card, click *Connect wallet & deploy
+   BackgammonSkins* and confirm in the wallet (Soneium, chain 1868; a small
+   amount of ETH for gas).
+3. Copy the contract address shown and send it to Muse, who sets
+   `SKINS_CONTRACT_ADDRESS` at the top of `js/chain.js`, redeploys the site
+   and pushes to GitHub. Skin changes then work as one `equipSkin`
+   transaction each.
+4. Verify the source on Blockscout: contract `BackgammonSkins`, file
+   `contracts/BackgammonSkins.sol`, compiler `v0.8.24+commit.e11b9ed9`,
+   optimizer enabled with 200 runs, no constructor arguments, MIT.
+
 ## Roadmap
 
 - Player-vs-player matches (friend links, matchmaking)
 - Seasons, leaderboards and tournaments
-- Collectible boards / dice / checkers as cosmetics
+- More collectible boards / dice / checkers as cosmetics
 - Additional chains alongside Soneium
 
 ## License

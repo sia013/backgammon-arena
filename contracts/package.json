@@ -1,1 +1,1 @@
-{"name":"backgammon-arena-contracts","private":true,"type":"module","scripts":{"test":"node compile-and-test.mjs"},"devDependencies":{"ganache":"^7.9.2","js-sha3":"^0.9.3","solc":"0.8.24"}}
+{"name": "backgammon-arena-contracts", "private": true, "type": "module", "scripts": {"test": "node compile-and-test.mjs && node compile-skins-and-test.mjs"}, "devDependencies": {"ganache": "^7.9.2", "js-sha3": "^0.9.3", "solc": "0.8.24"}}
